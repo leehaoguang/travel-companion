@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { hasSupabase } from "@/lib/env";
+import { Preferences } from "@/lib/group/preferences";
 import { Itinerary } from "@/lib/itinerary/schema";
 import { getRate, round2, UnsupportedCurrencyError } from "@/lib/money/fx";
 import type { Json } from "@/lib/supabase/database.types";
@@ -134,5 +135,57 @@ export async function deleteExpense(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error, count } = await supabase.from("expenses").delete({ count: "exact" }).eq("id", z.uuid().parse(id));
   if (error || !count) return { ok: false, error: "Only the person who added it, or the trip owner, can delete it." };
+  return { ok: true, data: undefined };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: fair group planning
+// ---------------------------------------------------------------------------
+
+/** Save my taste-quiz answers for a trip (RLS: members only, and only for themselves). */
+export async function savePreferences(tripId: string, raw: Preferences): Promise<ActionResult> {
+  const id = z.uuid().safeParse(tripId);
+  const prefs = Preferences.safeParse(raw);
+  if (!id.success || !prefs.success) return { ok: false, error: "Please check your answers." };
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Please sign in." };
+  const p = prefs.data;
+  const supabase = await createClient();
+  const { error } = await supabase.from("trip_preferences").upsert(
+    {
+      trip_id: id.data,
+      user_id: user.id,
+      pace: p.pace,
+      daily_budget: p.dailyBudget,
+      interests: p.interests,
+      dealbreakers: [...new Set(p.dealbreakers)],
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "trip_id,user_id" },
+  );
+  if (error) return { ok: false, error: "Couldn't save your answers." };
+  return { ok: true, data: undefined };
+}
+
+/** Owner applies a suggested plan. The plan is validated here, then replaced atomically in SQL. */
+export async function applyProposal(id: string): Promise<ActionResult> {
+  const pid = z.uuid().safeParse(id);
+  if (!pid.success) return { ok: false, error: "Unknown suggestion." };
+  const supabase = await createClient();
+  const { data: row } = await supabase.from("trip_proposals").select("trip_id, itinerary").eq("id", pid.data).single();
+  if (!row || !Itinerary.safeParse(row.itinerary).success) return { ok: false, error: "That suggestion is broken." };
+  const { error } = await supabase.rpc("apply_proposal", { p_id: pid.data });
+  if (error) return { ok: false, error: "Only the trip owner can apply suggestions." };
+  revalidatePath(`/trips/${row.trip_id}`);
+  return { ok: true, data: undefined };
+}
+
+export async function dismissProposal(id: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error, count } = await supabase
+    .from("trip_proposals")
+    .update({ status: "dismissed" }, { count: "exact" })
+    .eq("id", z.uuid().parse(id));
+  if (error || !count) return { ok: false, error: "Only the person who asked, or the owner, can dismiss it." };
   return { ok: true, data: undefined };
 }

@@ -89,10 +89,29 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **Free infrastructure varies:** every public Overpass server was unreachable from here, while Nominatim had the same data. Always have a plan B.
 - **Coverage is honest data too:** "hours known for 6 of 15 stops" is more trustworthy than pretending.
 
-## Next to learn (Phase 4 · fair group planning)
+## Phase 4 · Fair group planning (Dec 1, 2026)
 
-- **Preference modelling:** a short taste quiz → weights per traveller.
-- **Multi-objective planning / fairness:** balancing several people's wants; a fairness score.
-- **LLM-as-judge evals** for "is this fair to everyone?".
-- **Versioned itineraries / suggestions** so editors can propose changes without overwriting.
+**New tools & techniques**
+
+- **Preference modelling:** a 30-second quiz (pace, 7 interests on 3 levels, daily budget, dealbreakers) instead of long sliders. It's enough signal to score, and quick enough that friends actually fill it in.
+- **A fairness metric:** score each person 0–100 in code, then judge the plan by the **lowest** score (max-min fairness), not the average.
+- **Constraining an LLM with hard rules** (dealbreakers, slowest pace, lowest budget, keep 👍 / replace 👎), then **checking the result in code**.
+- **LLM-as-judge evals:** a second AI call looks for dealbreaker breaks that code can't see (is this restaurant vegetarian-friendly?).
+- **Approval workflows:** suggestions → preview → owner applies in **one database transaction** (SECURITY DEFINER function that checks ownership itself), carrying votes over by name.
+- **Custom stop conditions** for agent loops: stop once a _valid_ plan comes back. Forcing the tool (`toolChoice`) made Gemini fail over to a slow backup model (89 s vs 8 s).
+- **Code-checked agent loops:** check the AI's answer in code (voted-out stop still there?) and send it back once with the specific problem.
+
+**Surprises / lessons**
+
+- **The eval went 0/4 → 4/4** in four rounds. Each round exposed a different failure: a forced tool call, stopping on malformed calls, an ignored budget, a kept voted-out stop.
+- **Averages hide unfairness.** A plan can score 80 on average while one friend sits at 40. The lowest-person rule makes that visible.
+- **Some rules can't be checked by code.** "Vegetarian" or "avoid stairs" need world knowledge, so an AI judge is the practical check. It shares blind spots with the planner, so document it.
+- **Security has to cover the "helpful" paths too:** carrying votes over means writing rows for _other_ people, which normal RLS rightly forbids. One tightly scoped definer function does it after checking ownership.
+
+## Next to learn (Phase 5 · live trip companion)
+
+- **Browser Geolocation** and "what's next from where I am".
+- **Service workers / offline web apps** and **PMTiles** offline map areas.
+- **A re-planning agent loop** for "running late / it's raining / hungry now".
+- **Calendar (.ics) and Google Maps export.**
 - **An opening-hours tool the AI can call** while planning (follow-up from Phase 3).

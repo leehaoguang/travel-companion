@@ -30,6 +30,7 @@ export type Database = {
           split_between: string[]
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_trip: number
@@ -89,6 +90,7 @@ export type Database = {
           beat_at: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           beat_at?: string
           id?: number
@@ -107,6 +109,7 @@ export type Database = {
           user_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           place_id: string
           trip_id: string
@@ -151,24 +154,29 @@ export type Database = {
           coords_source: string | null
           duration_minutes: number | null
           est_cost: number | null
+          for_whom: string[]
           id: string
           location: unknown
           name: string
           notes: string | null
+          optional: boolean
           osm_id: string | null
           position: number
           start_time: string | null
           trip_day_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           coords_source?: string | null
           duration_minutes?: number | null
           est_cost?: number | null
+          for_whom?: string[]
           id?: string
           location?: unknown
           name: string
           notes?: string | null
+          optional?: boolean
           osm_id?: string | null
           position?: number
           start_time?: string | null
@@ -179,10 +187,12 @@ export type Database = {
           coords_source?: string | null
           duration_minutes?: number | null
           est_cost?: number | null
+          for_whom?: string[]
           id?: string
           location?: unknown
           name?: string
           notes?: string | null
+          optional?: boolean
           osm_id?: string | null
           position?: number
           start_time?: string | null
@@ -206,6 +216,7 @@ export type Database = {
           home_currency: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -230,6 +241,7 @@ export type Database = {
           summary: string | null
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           date?: string | null
           day_number: number
@@ -263,6 +275,7 @@ export type Database = {
           token: string
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
@@ -303,6 +316,7 @@ export type Database = {
           trip_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           joined_at?: string
           role?: string
@@ -332,6 +346,104 @@ export type Database = {
           },
         ]
       }
+      trip_preferences: {
+        Row: {
+          daily_budget: number | null
+          dealbreakers: string[]
+          interests: NonNullable<Json>
+          pace: string
+          trip_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          daily_budget?: number | null
+          dealbreakers?: string[]
+          interests?: NonNullable<Json>
+          pace?: string
+          trip_id: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          daily_budget?: number | null
+          dealbreakers?: string[]
+          interests?: NonNullable<Json>
+          pace?: string
+          trip_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_preferences_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_proposals: {
+        Row: {
+          created_at: string
+          created_by: string
+          fairness_after: number | null
+          fairness_before: number | null
+          id: string
+          instruction: string | null
+          itinerary: NonNullable<Json>
+          status: string
+          trip_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string
+          fairness_after?: number | null
+          fairness_before?: number | null
+          id?: string
+          instruction?: string | null
+          itinerary: NonNullable<Json>
+          status?: string
+          trip_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          fairness_after?: number | null
+          fairness_before?: number | null
+          id?: string
+          instruction?: string | null
+          itinerary?: NonNullable<Json>
+          status?: string
+          trip_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_proposals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_proposals_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trips: {
         Row: {
           budget_amount: number | null
@@ -341,11 +453,12 @@ export type Database = {
           end_date: string | null
           id: string
           owner_id: string
-          preferences: Json
+          preferences: NonNullable<Json>
           start_date: string | null
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget_amount?: number | null
           budget_currency?: string | null
@@ -354,7 +467,7 @@ export type Database = {
           end_date?: string | null
           id?: string
           owner_id?: string
-          preferences?: Json
+          preferences?: NonNullable<Json>
           start_date?: string | null
           title: string
           updated_at?: string
@@ -367,7 +480,7 @@ export type Database = {
           end_date?: string | null
           id?: string
           owner_id?: string
-          preferences?: Json
+          preferences?: NonNullable<Json>
           start_date?: string | null
           title?: string
           updated_at?: string
@@ -391,8 +504,9 @@ export type Database = {
         Args: { p_trip: string; p_users: string[] }
         Returns: boolean
       }
+      apply_proposal: { Args: { p_id: string }; Returns: string }
       get_trip: { Args: { trip_id: string }; Returns: Json }
-      heartbeat: { Args: never; Returns: string }
+      heartbeat: { Args: Record<PropertyKey, never>; Returns: string }
       invite_preview: { Args: { p_token: string }; Returns: Json }
       is_trip_member: { Args: { p_trip: string }; Returns: boolean }
       is_trip_owner: { Args: { p_trip: string }; Returns: boolean }

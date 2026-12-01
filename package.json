@@ -17,7 +17,8 @@
     "eval": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.yaml --max-concurrency 1 --no-cache -o evals/results/latest.json",
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo view",
     "eval:receipts": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/receipts.yaml --max-concurrency 1 --no-cache -o evals/results/receipts.json",
-    "eval:health": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/health.yaml --max-concurrency 1 --no-cache -o evals/results/health.json"
+    "eval:health": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/health.yaml --max-concurrency 1 --no-cache -o evals/results/health.json",
+    "eval:group": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/group.yaml --max-concurrency 1 --no-cache -o evals/results/group.json"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",

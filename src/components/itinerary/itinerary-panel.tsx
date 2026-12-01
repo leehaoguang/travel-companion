@@ -14,6 +14,7 @@ import {
   ShoppingBag,
   Sparkles,
   Ticket,
+  Users,
   Utensils,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -65,6 +66,11 @@ type Props = {
   checking?: boolean;
   /** "Fix this day": ask the AI to re-plan one day using the health check */
   onFixDay?: (day: number) => void;
+  /** a notice above everything else, e.g. "Previewing a suggested plan" */
+  banner?: ReactNode;
+  /** control which view is shown ("plan" or a view id); uncontrolled if omitted */
+  view?: string;
+  onViewChange?: (view: string) => void;
 };
 
 export function ItineraryPanel({
@@ -82,8 +88,13 @@ export function ItineraryPanel({
   health,
   checking,
   onFixDay,
+  banner,
+  view: viewProp,
+  onViewChange,
 }: Props) {
-  const [view, setView] = useState("plan");
+  const [viewState, setViewState] = useState("plan");
+  const view = viewProp ?? viewState;
+  const setView = onViewChange ?? setViewState;
   const current = views?.find((v) => v.id === view);
   const days = itinerary.days.filter((d) => activeDay === null || d.day === activeDay);
   const overBudget = itinerary.budgetTotal !== null && itinerary.stats.estTotal > itinerary.budgetTotal;
@@ -115,6 +126,7 @@ export function ItineraryPanel({
         {open ? <ChevronUp className="mt-1 size-4 shrink-0" /> : <ChevronDown className="mt-1 size-4 shrink-0" />}
       </button>
       {open && headerExtra && <div className="px-4 pb-2">{headerExtra}</div>}
+      {open && banner}
 
       {open && views && (
         <div className="grid border-t p-1.5" style={{ gridTemplateColumns: `repeat(${views.length + 1}, 1fr)` }}>
@@ -157,6 +169,12 @@ export function ItineraryPanel({
 
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
             <HealthSummary report={health ?? null} checking={!!checking} />
+            {itinerary.groupNote && activeDay === null && (
+              <p className="mb-3 rounded-lg bg-muted/60 p-2.5 text-xs" data-testid="group-note">
+                <Users className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
+                {itinerary.groupNote}
+              </p>
+            )}
             {days.map((d) => (
               <div key={d.day} className="mb-4 last:mb-0">
                 <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
@@ -205,6 +223,20 @@ export function ItineraryPanel({
                                 {!p.coords && <em className="not-italic text-amber-600"> · not on map</em>}
                               </span>
                               {p.note && <span className="mt-1 block text-xs">{p.note}</span>}
+                              {(p.optional || (p.forWhom && p.forWhom.length > 0)) && (
+                                <span className="mt-1 flex flex-wrap gap-1 text-[11px]" data-testid="stop-for">
+                                  {p.optional && (
+                                    <span className="rounded-full border border-dashed px-1.5 text-muted-foreground">
+                                      optional extra
+                                    </span>
+                                  )}
+                                  {p.forWhom?.map((n) => (
+                                    <span key={n} className="rounded-full bg-primary/10 px-1.5 text-primary">
+                                      for {n}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
                               <StopHealth stop={health?.days.find((x) => x.day === d.day)?.stops[i]} />
                             </span>
                           </button>

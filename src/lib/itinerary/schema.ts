@@ -34,6 +34,15 @@ export const PlaceInput = z.object({
   note: z.string().max(240).describe("One short sentence: why go, or a practical tip"),
   approxLat: z.number().min(-90).max(90).describe("Your best estimate of the place's latitude"),
   approxLng: z.number().min(-180).max(180).describe("Your best estimate of the place's longitude"),
+  forWhom: z
+    .array(z.string().max(40))
+    .max(8)
+    .optional()
+    .describe("Group trips only: names of the travellers this stop is mainly chosen for"),
+  optional: z
+    .boolean()
+    .optional()
+    .describe("Group trips only: true for a pricier extra that people can skip to stay within their budget"),
 });
 
 export const DayInput = z.object({
@@ -69,6 +78,11 @@ export const ItineraryInput = z.object({
     .describe("ISO 3166-1 alpha-2 code of the main country visited, e.g. TW, JP, FR"),
   days: z.array(DayInput).min(1).max(10),
   tips: z.array(z.string().max(200)).max(5).describe("A few practical tips for this trip"),
+  groupNote: z
+    .string()
+    .max(400)
+    .nullish()
+    .describe("Group trips only: 1-2 sentences on how the plan balances everyone, naming people"),
 });
 
 export type ItineraryInput = z.infer<typeof ItineraryInput>;

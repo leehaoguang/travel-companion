@@ -12,3 +12,4 @@ Short records of why things are the way they are (lightweight ADRs). Newest last
 | [0006](0006-geocoding-chain.md)                     | Geocoding with a free provider chain                                          | 2026-12-01 |
 | [0007](0007-collaboration-security-and-realtime.md) | Collaboration: membership in the database, live updates over private channels | 2026-12-01 |
 | [0008](0008-trip-check-and-reflow.md)               | Reality-check every plan; let code do the timing                              | 2026-12-01 |
+| [0009](0009-fair-group-planning.md)                 | Fair group planning: quiz → code-scored fairness → owner-approved re-plans    | 2026-12-01 |

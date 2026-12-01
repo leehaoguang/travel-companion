@@ -4,17 +4,19 @@ import { ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteTrip } from "@/app/trips/actions";
+import { applyProposal, deleteTrip } from "@/app/trips/actions";
 import { ItineraryPanel } from "@/components/itinerary/itinerary-panel";
 import { useHealthCheck } from "@/components/itinerary/use-health-check";
 import { TripMap } from "@/components/map/trip-map";
 import { Button } from "@/components/ui/button";
+import { type Preferences, toPreferences } from "@/lib/group/preferences";
 import type { Itinerary, Place } from "@/lib/itinerary/schema";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ExpensesView } from "./expenses-view";
+import { GroupView } from "./group-view";
 import { Avatar, PeopleView } from "./people-view";
-import { type Expense, type Member, toExpense, toVote, type Vote } from "./types";
+import { type Expense, type Member, type Proposal, toExpense, toProposal, toVote, type Vote } from "./types";
 
 type Props = {
   id: string;
@@ -24,6 +26,8 @@ type Props = {
   initialMembers: Member[];
   initialExpenses: Expense[];
   initialVotes: Vote[];
+  initialPrefs?: { userId: string; prefs: Preferences }[];
+  initialProposals?: Proposal[];
   /** demo mode (test/preview route): no Realtime, votes stay local */
   demo?: boolean;
 };
@@ -40,6 +44,8 @@ export function TripView({
   initialMembers,
   initialExpenses,
   initialVotes,
+  initialPrefs = [],
+  initialProposals = [],
   demo = false,
 }: Props) {
   const router = useRouter();
@@ -52,7 +58,26 @@ export function TripView({
   const [votes, setVotes] = useState(initialVotes);
   const [online, setOnline] = useState<Set<string>>(new Set([me]));
   const [deleting, startDelete] = useTransition();
-  const { report: health, checking } = useHealthCheck(itinerary);
+  // Phase 4: the saved plan can be replaced by an applied suggestion; a suggestion can be previewed first.
+  const [plan, setPlan] = useState(itinerary);
+  useEffect(() => setPlan(itinerary), [itinerary]);
+  const [prefs, setPrefs] = useState(() => new Map(initialPrefs.map((p) => [p.userId, p.prefs])));
+  const [proposals, setProposals] = useState(initialProposals);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [view, setView] = useState("plan");
+  const [applying, startApply] = useTransition();
+  const preview = proposals.find((p) => p.id === previewId && p.status === "pending") ?? null;
+  const shown = preview?.itinerary ?? plan;
+  const { report: health, checking } = useHealthCheck(shown);
+
+  const upsertProposal = useCallback((p: Proposal) => {
+    setProposals((all) => [p, ...all.filter((x) => x.id !== p.id)]);
+  }, []);
+
+  const reloadVotes = useCallback(async () => {
+    const { data } = await createClient().from("place_votes").select("place_id, user_id, value").eq("trip_id", id);
+    if (data) setVotes(data.map((r) => toVote(r as Record<string, unknown>)));
+  }, [id]);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -101,6 +126,26 @@ export function TripView({
       .on("postgres_changes", { event: "*", schema: "public", table: "trip_members", filter }, () => {
         reloadMembers();
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "trip_preferences", filter }, (p) => {
+        const row = (p.eventType === "DELETE" ? p.old : p.new) as Record<string, unknown>;
+        const userId = String(row.user_id);
+        setPrefs((m) => {
+          const next = new Map(m);
+          if (p.eventType === "DELETE") next.delete(userId);
+          else next.set(userId, toPreferences(row as Parameters<typeof toPreferences>[0]));
+          return next;
+        });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "trip_proposals", filter }, (p) => {
+        const np = p.eventType === "DELETE" ? null : toProposal(p.new as Record<string, unknown>);
+        if (!np) return;
+        upsertProposal(np);
+        // Someone (the owner) applied a suggestion: load the new plan and the votes that carried over.
+        if (np.status === "applied") {
+          router.refresh();
+          reloadVotes();
+        }
+      })
       .on("presence", { event: "sync" }, () => setOnline(new Set([me, ...Object.keys(channel.presenceState())])));
 
     (async () => {
@@ -115,7 +160,7 @@ export function TripView({
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [id, me, reloadMembers, demo]);
+  }, [id, me, reloadMembers, demo, router, reloadVotes, upsertProposal]);
 
   // If I'm removed from the trip, leave the page.
   useEffect(() => {
@@ -166,12 +211,42 @@ export function TripView({
     }
   }
 
+  // userId → names of stops they voted against (used by the fairness score)
+  const downvotes = useMemo(() => {
+    const names = new Map(plan.days.flatMap((d) => d.places).map((p) => [p.id, p.name.toLowerCase()]));
+    const out = new Map<string, Set<string>>();
+    for (const v of votes) {
+      const n = names.get(v.placeId);
+      if (v.value === -1 && n) out.set(v.userId, (out.get(v.userId) ?? new Set()).add(n));
+    }
+    return out;
+  }, [votes, plan]);
+
+  function apply(pid: string) {
+    const p = proposals.find((x) => x.id === pid);
+    if (!p) return;
+    startApply(async () => {
+      if (demo) {
+        setPlan(p.itinerary);
+      } else {
+        const res = await applyProposal(pid);
+        if (!res.ok) return void toast.error(res.error);
+        router.refresh();
+        await reloadVotes();
+      }
+      upsertProposal({ ...p, status: "applied" });
+      setPreviewId(null);
+      setView("plan");
+      toast.success("New plan applied for everyone.");
+    });
+  }
+
   const onlineMembers = members.filter((m) => online.has(m.userId));
 
   return (
     <div className="relative min-h-0 flex-1">
       <TripMap
-        itinerary={itinerary}
+        itinerary={shown}
         activeDay={activeDay}
         focus={focus}
         onSelectStop={setFocus}
@@ -179,7 +254,34 @@ export function TripView({
         padTop={!wide ? 70 : 0}
       />
       <ItineraryPanel
-        itinerary={itinerary}
+        itinerary={shown}
+        view={view}
+        onViewChange={setView}
+        banner={
+          preview && (
+            <div
+              className="mx-3 mb-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-xs"
+              data-testid="preview-banner"
+            >
+              <p>
+                <strong>Previewing a suggested plan</strong>
+                {preview.fairnessBefore != null && preview.fairnessAfter != null
+                  ? ` · fairness ${preview.fairnessBefore} → ${preview.fairnessAfter}`
+                  : ""}
+              </p>
+              <div className="mt-1.5 flex gap-1.5">
+                {isOwner && (
+                  <Button size="sm" onClick={() => apply(preview.id)} disabled={applying}>
+                    Apply for everyone
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => setPreviewId(null)}>
+                  Back to current plan
+                </Button>
+              </div>
+            </div>
+          )
+        }
         activeDay={activeDay}
         onActiveDay={(d) => {
           setActiveDay(d);
@@ -208,7 +310,7 @@ export function TripView({
           </div>
         }
         renderStopExtra={(p) => {
-          if (!p.id) return null;
+          if (!p.id || preview) return null;
           const t = tally.get(p.id) ?? { up: 0, down: 0, mine: 0 };
           return (
             <span className="flex shrink-0 flex-col items-center gap-0.5 pt-1.5" data-testid="votes">
@@ -240,6 +342,31 @@ export function TripView({
           );
         }}
         views={[
+          {
+            id: "group",
+            label: "Group",
+            content: (
+              <GroupView
+                tripId={id}
+                me={me}
+                isOwner={isOwner}
+                members={members}
+                itinerary={shown}
+                prefs={prefs}
+                downvotes={downvotes}
+                proposals={proposals}
+                onPrefsSaved={(userId, p) => setPrefs((m) => new Map(m).set(userId, p))}
+                onProposal={upsertProposal}
+                onPreview={(pid) => {
+                  setPreviewId(pid);
+                  setView("plan");
+                }}
+                onApply={apply}
+                applying={applying}
+                demo={demo}
+              />
+            ),
+          },
           {
             id: "money",
             label: "Money",

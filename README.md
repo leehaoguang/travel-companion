@@ -10,7 +10,7 @@
 | ------------------------------------------------------ | --------------------------------------------- |
 | ![Votes on each stop](docs/screenshots/trip-votes.png) | ![Money tab](docs/screenshots/trip-money.png) |
 
-> **Status: Phase 3 complete and live.** The AI plans your trip day by day on a map, and then **checks it against reality**: real opening hours on those dates, travel time between every stop, public holidays and the weather. Problems are spelled out, and **Fix this day** repairs them. Plan together with friends: live votes, shared expenses, receipt scanning, settle up. Next: **fair group planning** ([roadmap](docs/ROADMAP.md)).
+> **Status: Phase 4 complete and live.** The AI plans your trip day by day on a map, and then **checks it against reality**: real opening hours on those dates, travel time between every stop, public holidays and the weather. Problems are spelled out, and **Fix this day** repairs them. Plan together with friends: live votes, shared expenses, receipt scanning, settle up, and now **fair group planning**: everyone takes a 30-second taste quiz, each person sees how well the plan suits them, and the AI re-plans for the whole group (the owner approves). Next: **the live trip companion** ([roadmap](docs/ROADMAP.md)).
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
@@ -22,8 +22,8 @@
 | 1 · Plan                    | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting  | ✅ Done |
 | 2 · Together & budget       | Plan with friends in real time, vote on places, scan receipts, split costs                                     | ✅ Done |
 | 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | ✅ Done |
-| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | Next    |
-| 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | Planned |
+| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | ✅ Done |
+| 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | Next    |
 | 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | Planned |
 
 ## How it works

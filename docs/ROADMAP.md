@@ -20,7 +20,7 @@ Phases 0–2 produce a good-looking plan, but a chatbot can produce something si
 | 1     | Plan                             | Day-by-day itinerary drawn on the map, verified on OpenStreetMap, edit by chatting, save                                                                      | ✅ Done |
 | 2     | Together & budget                | Invite friends, live votes, shared expenses in any currency, receipt scanning, settle up                                                                      | ✅ Done |
 | 3     | Reality-checked plans (pillar 1) | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with **one-tap fixes**                                            | ✅ Done |
-| 4     | Fair group planning (pillar 2)   | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | Planned |
+| 4     | Fair group planning (pillar 2)   | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | ✅ Done |
 | 5     | Live trip companion (pillar 3)   | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | Planned |
 | 6     | Memory & after the trip          | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | Planned |
 
@@ -67,7 +67,9 @@ Day 3 · Jiufen & Shifen                     ⚠ 2 issues
 
 **New tech to learn:** routing engines (OpenRouteService / OSRM), Overpass API queries, the `opening_hours` parser, Open-Meteo, Nager.Date, constraint checking, and targeted re-planning (giving the agent feedback from tools).
 
-## Phase 4 · Fair group planning (pillar 2)
+## Phase 4 · Fair group planning (pillar 2) ✅ shipped 1 Dec 2026
+
+> **Shipped.** How it works: [PROJECT-GUIDE §6.25–6.27](PROJECT-GUIDE.md); results: [EVALS.md](EVALS.md); why: [decision 0009](decisions/0009-fair-group-planning.md). All five bullets below are built. "Owner-approved edits" covers whole-plan suggestions (any member asks, the owner previews and applies). Follow-ups: per-stop suggestions, and an opening-hours tool the AI can call while choosing.
 
 - **Taste quiz (30 s)** for each traveller: pace, budget, food / culture / nature / nightlife, dealbreakers ("no hiking", "vegetarian").
 - **One plan that's fair to everyone.** The AI balances everyone's tastes and explains its choices ("Day 2 has Mei's night market and Arjun's museum"). A fairness score shows how well each person is served.

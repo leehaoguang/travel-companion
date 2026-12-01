@@ -1,3 +1,5 @@
+import { Itinerary } from "@/lib/itinerary/schema";
+
 export type Member = { userId: string; role: "owner" | "editor"; name: string; avatarUrl: string | null };
 
 export type Expense = {
@@ -33,4 +35,32 @@ export function toExpense(r: Record<string, unknown>): Expense {
 
 export function toVote(r: Record<string, unknown>): Vote {
   return { placeId: String(r.place_id), userId: String(r.user_id), value: Number(r.value) === -1 ? -1 : 1 };
+}
+
+export type Proposal = {
+  id: string;
+  createdBy: string;
+  instruction: string | null;
+  itinerary: Itinerary;
+  fairnessBefore: number | null;
+  fairnessAfter: number | null;
+  status: "pending" | "applied" | "dismissed";
+  createdAt: string;
+};
+
+/** Database row → Proposal, or null if the stored plan doesn't match the itinerary shape. */
+export function toProposal(r: Record<string, unknown>): Proposal | null {
+  const it = Itinerary.safeParse(r.itinerary);
+  if (!it.success) return null;
+  const status = String(r.status);
+  return {
+    id: String(r.id),
+    createdBy: String(r.created_by),
+    instruction: (r.instruction as string | null) ?? null,
+    itinerary: it.data,
+    fairnessBefore: r.fairness_before == null ? null : Number(r.fairness_before),
+    fairnessAfter: r.fairness_after == null ? null : Number(r.fairness_after),
+    status: status === "applied" || status === "dismissed" ? status : "pending",
+    createdAt: String(r.created_at),
+  };
 }

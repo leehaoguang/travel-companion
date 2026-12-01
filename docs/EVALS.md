@@ -90,6 +90,28 @@ How it got here (each run fixed what the previous one exposed):
 
 Remaining failure mode: the AI doesn't know which alternatives are open (Louvre → Orangerie, both closed Tuesdays). Next step: an opening-hours tool the AI can call while planning.
 
+## Fair group planning (Phase 4): **4 / 4 passed**, fairness **47 → 76** on average
+
+`pnpm eval:group`: the AI first plans a trip **solo** (deliberately one-sided, e.g. "shopping and nightlife"), then **re-plans it for a group** using their quiz answers and votes. Fairness is scored in code (the least-served person's score, 0–100). A second AI call (**LLM-as-judge**) lists any stop that clearly breaks someone's dealbreaker, for both the solo and the group plan.
+
+| Group                                                             | Fairness solo → group | Dealbreaker breaks solo → group | Notes                                                 |
+| ----------------------------------------------------------------- | --------------------- | ------------------------------- | ----------------------------------------------------- |
+| Kyoto friends: vegetarian foodie, no-hiking nature lover, shopper | **32 → 74**           | 0 → 0                           | everyone gets a "loves it" stop most days             |
+| Penang family: no stairs, no museums (teen), no seafood           | **35 → 70**           | **5 → 0**                       | seafood and museums replaced; "something fun for Kai" |
+| Paris: Lena €30/day, no bars; Tom no limit                        | **41 → 83**           | 0 → 0                           | pricier stops marked _optional extra_; Lena 93        |
+| Taipei friends, Arjun votes 👎 on a stop                          | 80 → 78               | **1 → 0**                       | voted-out stop replaced (solo plan was already fair)  |
+
+Each check: fairness ≥ 60 and not more than 5 points below the solo plan; no dealbreakers broken (judge); everyone named in "for whom" plus a group note; essential stops within everyone's daily budget; 👎 stops replaced.
+
+How it got here:
+
+1. **First run: 0/4.** _Forcing_ the AI to call the planning tool made Gemini fail and fall back to a slow backup model (up to 254 s per case, sometimes with no plan at all). Letting the AI choose the tool brought it to 10–25 s.
+2. **Second run: 1/4.** Stopping "as soon as the tool is called" also stopped on _malformed_ calls (a place with no name). Now it stops only once a valid plan comes back, so the AI can retry.
+3. **Third run: 3/4.** The AI ignored Lena's €30/day budget. As in Phase 3, **code now does the arithmetic**: the priciest stops are marked "optional extra" until each day fits the lowest budget.
+4. **Fourth run: 3/4.** The AI kept a restaurant that was voted out. The request now **names the stops to remove**, and code checks the result. If a voted-out stop is still there, it is sent back once with that feedback (a small agent loop). **Final run: 4/4.**
+
+**Judge caveat:** the judge is the same model family as the planner, so it may share its blind spots (e.g. whether a restaurant really has vegetarian options). It's a useful filter, not proof.
+
 ## Caveats
 
 - Free models are non-deterministic; a single run is a sample, not a guarantee. Re-run a few times after big changes.

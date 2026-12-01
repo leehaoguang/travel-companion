@@ -1,4 +1,5 @@
 import type { Expense, Member, Vote } from "@/components/trips/types";
+import type { Preferences } from "@/lib/group/preferences";
 import type { Itinerary } from "@/lib/itinerary/schema";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -134,5 +135,27 @@ export const DEMO_EXPENSES: Expense[] = [
     splitBetween: [B, C],
     spentOn: "2026-11-29",
     createdBy: C,
+  },
+];
+
+/** Phase 4 sample tastes: Mei loves food & nightlife (vegetarian, tight budget); Arjun loves nature & culture. */
+export const DEMO_PREFS: { userId: string; prefs: Preferences }[] = [
+  {
+    userId: B,
+    prefs: {
+      pace: "relaxed",
+      dailyBudget: 3000,
+      interests: { food: 2, culture: 1, nature: 0, nightlife: 2, shopping: 1, activity: 0, relax: 1 },
+      dealbreakers: ["Vegetarian"],
+    },
+  },
+  {
+    userId: C,
+    prefs: {
+      pace: "balanced",
+      dailyBudget: null,
+      interests: { food: 1, culture: 2, nature: 2, nightlife: 0, shopping: 0, activity: 1, relax: 1 },
+      dealbreakers: ["No early starts"],
+    },
   },
 ];

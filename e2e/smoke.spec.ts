@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { DEMO_ITINERARY } from "../src/app/preview/trip/demo-data";
 
 test("landing page explains the product and links to the planner", async ({ page }) => {
   await page.goto("/");
@@ -208,4 +209,74 @@ test("trip check shows problems and 'Fix this day' asks the AI to fix exactly th
   await expect.poll(() => sentToAi).toContain("Please fix Day 1 (Monday 2027-05-17)");
   expect(sentToAi).toContain("National Palace Museum is closed on Mondays.");
   expect(sentToAi).toContain("keep every other day exactly the same");
+});
+
+test("group planning: quiz, fairness, re-plan suggestion, preview and apply", async ({ page }, testInfo) => {
+  const fair = {
+    ...DEMO_ITINERARY,
+    title: "Kyoto for everyone",
+    groupNote: "Day 1 has Mei's Nishiki Market; Day 2 has Arjun's bamboo grove.",
+    days: DEMO_ITINERARY.days.map((d) => ({
+      ...d,
+      places: d.places.map((p, i) => ({ ...p, id: undefined, forWhom: i === 0 ? ["Arjun"] : ["Mei"] })),
+    })),
+  };
+  let sent: { tripId?: string; instruction?: string } = {};
+  await page.route("**/api/replan", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        proposal: {
+          id: "99999999-9999-4999-8999-999999999999",
+          created_by: "11111111-1111-4111-8111-111111111111",
+          instruction: sent.instruction,
+          itinerary: fair,
+          fairness_before: 41,
+          fairness_after: 78,
+          status: "pending",
+          created_at: new Date().toISOString(),
+        },
+      },
+    });
+  });
+
+  await page.goto("/preview/trip");
+  const panel = page.getByTestId("itinerary-panel");
+  if (testInfo.project.name === "mobile") await panel.getByRole("button", { name: /Kyoto with friends/ }).click();
+  await panel.getByRole("button", { name: "Group" }).click();
+
+  // Mei and Arjun answered; I haven't, so my quiz is open.
+  const fairness = page.getByTestId("fairness");
+  await expect(fairness).toContainText("2/3 answered the quiz");
+  await expect(fairness).toContainText("hasn't done the quiz yet");
+  await expect(fairness).toContainText("Mei");
+
+  // Answer the quiz: packed pace, love nature, no hiking.
+  const quiz = page.getByTestId("quiz");
+  await quiz.getByRole("button", { name: "packed" }).click();
+  await quiz.getByRole("button", { name: "Nature: Love it" }).click();
+  await quiz.getByRole("button", { name: "No hiking" }).click();
+  await quiz.getByTestId("save-quiz").click();
+  await expect(fairness).toContainText("3/3 answered the quiz");
+  await expect(page.getByText(/packed pace · loves nature · No hiking/)).toBeVisible();
+
+  // Ask for a group re-plan → it opens as a preview with the fairness change.
+  await page.getByLabel("Anything else for the re-plan").fill("more street food");
+  await page.getByTestId("replan").click();
+  await expect(page.getByTestId("preview-banner")).toContainText("fairness 41 → 78");
+  expect(sent.instruction).toBe("more street food");
+  await expect(panel.getByText("Kyoto for everyone")).toBeVisible();
+  await expect(page.getByTestId("group-note")).toContainText("Arjun's bamboo grove");
+  await expect(panel.getByTestId("stop-for").first()).toContainText("for Arjun");
+  // No voting on a plan that isn't applied yet.
+  await expect(panel.getByRole("button", { name: "Vote for Kinkaku-ji" })).toHaveCount(0);
+
+  // Back to the current plan, then apply from the Group tab.
+  await page.getByRole("button", { name: "Back to current plan" }).click();
+  await expect(panel.getByText("Kyoto with friends")).toBeVisible();
+  await panel.getByRole("button", { name: "Group" }).click();
+  await expect(page.getByTestId("proposals")).toContainText("You asked for a group re-plan");
+  await page.getByTestId("proposals").getByRole("button", { name: "Apply" }).click();
+  await expect(panel.getByText("Kyoto for everyone")).toBeVisible();
+  await expect(page.getByTestId("preview-banner")).toHaveCount(0);
 });

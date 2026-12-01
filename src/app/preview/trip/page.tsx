@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { TripView } from "@/components/trips/trip-view";
-import { DEMO_EXPENSES, DEMO_ITINERARY, DEMO_MEMBERS, DEMO_VOTES } from "./demo-data";
+import { DEMO_EXPENSES, DEMO_ITINERARY, DEMO_MEMBERS, DEMO_PREFS, DEMO_VOTES } from "./demo-data";
 
 // Test-only page: renders the shared-trip workspace with sample data, no sign-in, no Realtime.
 // Disabled unless ENABLE_PREVIEW_ROUTES=1 (set by Playwright and the screenshot script, never in production).
@@ -30,6 +30,7 @@ async function Preview() {
       initialMembers={DEMO_MEMBERS}
       initialExpenses={DEMO_EXPENSES}
       initialVotes={DEMO_VOTES}
+      initialPrefs={DEMO_PREFS}
       demo
     />
   );

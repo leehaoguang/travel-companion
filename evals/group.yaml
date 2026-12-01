@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Phase 4 evals: is a group re-plan fair to everyone, and does it respect every dealbreaker?
+# Each case: plan solo → re-plan for a group (quiz answers + votes) → fairness in code + an AI judge for dealbreakers.
+# Run: pnpm eval:group
+description: Travel Companion fair group planning
+
+prompts:
+  - "{{request}}"
+
+providers:
+  - id: file://group-provider.ts
+    label: solo plan → group re-plan
+
+defaultTest:
+  assert:
+    - type: javascript
+      metric: fairer
+      value: |
+        const r = JSON.parse(output);
+        if (r.error) return { pass: false, score: 0, reason: r.error };
+        // 5-point tolerance: if the solo plan already suits everyone, a re-plan that fixes dealbreakers
+        // and votes may cost a few points; it must not make the least-served person clearly worse off.
+        const ok = r.after >= 60 && r.after >= r.before - 5;
+        return { pass: ok, score: r.after / 100, reason: `fairness ${r.before} → ${r.after}: ${r.people.join(", ")}` };
+    - type: javascript
+      metric: no-dealbreakers
+      value: |
+        const r = JSON.parse(output);
+        const v = r.violations ?? [];
+        return { pass: v.length === 0, score: v.length ? 0 : 1,
+                 reason: v.length ? v.map((x) => `${x.stop} breaks "${x.dealbreaker}": ${x.reason}`).join(" | ") : `no dealbreakers broken (AI judge); the solo plan broke ${r.beforeViolations}` };
+    - type: javascript
+      metric: everyone-served
+      value: |
+        const r = JSON.parse(output);
+        return { pass: r.everyoneNamed === true && !!r.groupNote, score: r.everyoneNamed ? 1 : 0,
+                 reason: `everyone named in forWhom: ${r.everyoneNamed}; note: ${r.groupNote}` };
+    - type: javascript
+      metric: within-budget
+      value: |
+        const r = JSON.parse(output);
+        return { pass: (r.overBudget ?? []).length === 0, score: (r.overBudget ?? []).length ? 0 : 1,
+                 reason: (r.overBudget ?? []).length ? `over budget for ${r.overBudget.join(", ")}` : "essential stops fit everyone's budget" };
+    - type: latency
+      threshold: 150000
+
+tests:
+  - description: "Friends in Kyoto, starting from a shopping & nightlife plan (Arjun loves nature, hates nightlife; Mei is vegetarian)"
+    vars: { request: "Kyoto 3 days, shopping and nightlife", group: friends }
+  - description: "Family in Penang, starting from a seafood & museums plan (Sara: no seafood; Kai: no museums; Dad: no stairs)"
+    vars: { request: "Penang 2 days, seafood and museums", group: family, instruction: "something fun for Kai" }
+  - description: "Paris, starting from a fine-dining plan (Lena: 30 EUR/day, no bars)"
+    vars: { request: "Paris 2 days, museums and fine dining, budget in EUR", group: tight-budget }
+  - description: "Votes reshape the plan (Arjun votes against the 2nd stop)"
+    vars: { request: "Taipei 2 days, night markets and temples", group: friends, votes: "Arjun:-1:2" }
+    assert:
+      - type: javascript
+        metric: votes-respected
+        value: |
+          const r = JSON.parse(output);
+          return { pass: !r.votedAgainstKept, score: r.votedAgainstKept ? 0 : 1,
+                   reason: r.votedAgainstKept ? `kept ${r.votedAgainst} despite a 👎` : `replaced ${r.votedAgainst}` };
