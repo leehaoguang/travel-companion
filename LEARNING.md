@@ -50,6 +50,7 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **Row Level Security doesn't grant access.** Tables created via the admin API had _no_ grants for signed-in users; saving would have failed in production. A 10-line SQL test caught it.
 - **Free public APIs will block you** if you test with parallel bursts. Design for it from the start.
 - **Don't cache failures.** An early version stored "not found" for 30 days whenever the geocoder was rate-limited.
+- **"Works locally" isn't "works live".** A stale Vercel build cache shipped old CSS. Now a smoke test checks the deployed site after every deploy.
 - **Show the user less, not more.** The model gets a one-line summary of its own tool result; the UI gets the full data.
 
 ## Next to learn (Phase 2)

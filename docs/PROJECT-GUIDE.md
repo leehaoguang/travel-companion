@@ -540,12 +540,14 @@ travel-companion/
 | **Database test** (SQL, rolled back) | `save_trip` → `get_trip` round-trips coordinates; another user can't read the trip                                                                                                                                                                                                                    | run by hand via the Supabase API (see [decision 0005](decisions/0005-ai-itinerary-tool.md)) |
 | **promptfoo: 5 AI evals × 7 checks** | The _quality_ of real itineraries: right days, pace, places on the map, times in order, budget, city, speed                                                                                                                                                                                           | `pnpm eval` (uses free AI quota, so run on demand, not in CI)                               |
 | **Production build**                 | The whole app compiles                                                                                                                                                                                                                                                                                | `pnpm build`                                                                                |
+| **Post-deploy smoke test**           | After every Vercel deploy: key pages return 200, map worker served, marker styles present in the live CSS, `/trips` guarded                                                                                                                                                                           | automatic (`post-deploy-smoke.yml`), or `node scripts/smoke-live.mjs <url>`                 |
 
 **On GitHub (automatic)**
 
 - **CI** (`ci.yml`): on every push and pull request, runs lint → unit tests → build. A green tick means it's healthy.
 - **Supabase keep-alive** (`supabase-keepalive.yml`): Monday and Thursday, calls the database's `heartbeat()` so the free project never pauses. Uses only public values, so it needs no secrets.
 - **Dependabot**: weekly pull requests for package updates, monthly for Actions.
+- **Post-deploy smoke test** (`post-deploy-smoke.yml`): Vercel tells GitHub when a deployment succeeds; this workflow then checks the live URL with plain HTTP requests (no AI calls).
 
 ---
 
@@ -651,21 +653,22 @@ Or production mode: `pnpm build && pnpm start`.
 
 ## 12. Problems we hit and how they were solved
 
-| Problem                                           | Cause                                                                                 | Fix                                                                            |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| AI reply cut off with "An error occurred"         | Gemini accepted the request, then said "high demand" mid-stream                       | Stream-aware fallback (`startedStream`)                                        |
-| Only 6 of 10 places got map pins (Phase 1)        | Parallel lookups were rate-limited by Photon, and failures were cached as "not found" | Never cache errors; 2-at-a-time; Nominatim fallback; circuit breaker           |
-| Photon stopped answering this computer entirely   | Too many test requests from one IP                                                    | Fallback chain + cache means the app keeps working; AI estimate as last resort |
-| "I couldn't build that itinerary" flashed in chat | Free model sent a near-miss tool call (missing `title`, key `-destination`)           | `repairToolCall` fixes it; UI hides errors the AI recovered from               |
-| Signed-in users couldn't save anything            | Tables had no grants for the `authenticated` role (RLS doesn't grant access)          | `…_table_grants.sql`, found by the SQL test before any user hit it             |
-| $1,500 budget stored as 1,500 JPY                 | AI copied the number without converting currency                                      | Prompt + schema description; caught by evals                                   |
-| "A weekend" planned as 3 days                     | Ambiguous wording                                                                     | Explicit rule in the prompt; caught by evals                                   |
-| Dark-mode map was blank                           | MapLibre's background worker couldn't load under the Turbopack bundler                | Serve the worker from `/public` + `setWorkerUrl()`                             |
-| AI text showed raw `**stars**`                    | Plain text rendering                                                                  | Streamdown markdown renderer                                                   |
-| End-to-end tests timed out                        | Our own rate limiter (8/hour for guests) blocked the test runs                        | Test-only `RATE_LIMIT_DISABLED=1`                                              |
-| Package install failed                            | Old pnpm (10.4) rejected the generated workspace file                                 | Moved its settings into `package.json`                                         |
-| Free database could pause                         | Supabase pauses idle free projects after ~7 days                                      | Twice-weekly heartbeat GitHub Action                                           |
-| Langfuse "traces" API returned nothing            | Langfuse retired that API in Nov 2026                                                 | Use the v2 observations API to verify traces                                   |
+| Problem                                           | Cause                                                                                                          | Fix                                                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| AI reply cut off with "An error occurred"         | Gemini accepted the request, then said "high demand" mid-stream                                                | Stream-aware fallback (`startedStream`)                                                                       |
+| Only 6 of 10 places got map pins (Phase 1)        | Parallel lookups were rate-limited by Photon, and failures were cached as "not found"                          | Never cache errors; 2-at-a-time; Nominatim fallback; circuit breaker                                          |
+| Photon stopped answering this computer entirely   | Too many test requests from one IP                                                                             | Fallback chain + cache means the app keeps working; AI estimate as last resort                                |
+| "I couldn't build that itinerary" flashed in chat | Free model sent a near-miss tool call (missing `title`, key `-destination`)                                    | `repairToolCall` fixes it; UI hides errors the AI recovered from                                              |
+| Signed-in users couldn't save anything            | Tables had no grants for the `authenticated` role (RLS doesn't grant access)                                   | `…_table_grants.sql`, found by the SQL test before any user hit it                                            |
+| $1,500 budget stored as 1,500 JPY                 | AI copied the number without converting currency                                                               | Prompt + schema description; caught by evals                                                                  |
+| "A weekend" planned as 3 days                     | Ambiguous wording                                                                                              | Explicit rule in the prompt; caught by evals                                                                  |
+| Live map markers showed as tiny bare numbers      | Vercel restored a stale build cache, so the deployed CSS lacked the new marker styles (local builds were fine) | Redeployed once without cache; added a **post-deploy smoke test** that checks the live CSS after every deploy |
+| Dark-mode map was blank                           | MapLibre's background worker couldn't load under the Turbopack bundler                                         | Serve the worker from `/public` + `setWorkerUrl()`                                                            |
+| AI text showed raw `**stars**`                    | Plain text rendering                                                                                           | Streamdown markdown renderer                                                                                  |
+| End-to-end tests timed out                        | Our own rate limiter (8/hour for guests) blocked the test runs                                                 | Test-only `RATE_LIMIT_DISABLED=1`                                                                             |
+| Package install failed                            | Old pnpm (10.4) rejected the generated workspace file                                                          | Moved its settings into `package.json`                                                                        |
+| Free database could pause                         | Supabase pauses idle free projects after ~7 days                                                               | Twice-weekly heartbeat GitHub Action                                                                          |
+| Langfuse "traces" API returned nothing            | Langfuse retired that API in Nov 2026                                                                          | Use the v2 observations API to verify traces                                                                  |
 
 ---
 
