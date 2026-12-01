@@ -1,0 +1,24 @@
+name: Post-deploy smoke test
+
+# Vercel reports each deployment back to GitHub. When one succeeds, check the live URL with cheap
+# HTTP requests (pages load, map worker served, marker styles present). No AI calls, no secrets.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: URL to check
+        default: https://trip-companion-ai.vercel.app
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Smoke-test the deployment
+        run: node scripts/smoke-live.mjs "${{ github.event.deployment_status.environment_url || inputs.url }}"
