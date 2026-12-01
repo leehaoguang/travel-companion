@@ -1,5 +1,5 @@
 import type { LngLat } from "../geo/distance";
-import { dayDate, type Itinerary, type Place } from "../itinerary/schema";
+import { dayDate, type Itinerary } from "../itinerary/schema";
 import { holidaysFor } from "./holidays";
 import { evaluateHours, fetchOpeningHours, localDateTime } from "./hours";
 import type { DayCheck, HealthReport, Issue, StopCheck, Weather } from "./schema";

@@ -31,14 +31,14 @@ export async function weatherForDates(
         `&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&start_date=${near[0]}&end_date=${near.at(-1)}`;
       return getJson<Daily>(url, fetchImpl);
     }).catch(() => null);
-    json?.daily.time.forEach((d, i) =>
+    json?.daily.time.forEach((d, i) => {
       out.set(d, {
         source: "forecast",
         rainChance: json.daily.precipitation_probability_max?.[i] ?? 0,
         tempMin: Math.round(json.daily.temperature_2m_min[i]),
         tempMax: Math.round(json.daily.temperature_2m_max[i]),
-      }),
-    );
+      });
+    });
   }
 
   if (far.length) {
