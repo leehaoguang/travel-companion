@@ -1,0 +1,218 @@
+"use client";
+
+import {
+  Bed,
+  Bus,
+  ChevronDown,
+  ChevronUp,
+  Landmark,
+  Leaf,
+  type LucideIcon,
+  MapPin,
+  Moon,
+  Palette,
+  ShoppingBag,
+  Sparkles,
+  Ticket,
+  Utensils,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { stopKey } from "@/components/map/trip-map";
+import { dayColor, type Itinerary } from "@/lib/itinerary/schema";
+import { cn } from "@/lib/utils";
+
+const ICONS: Record<string, LucideIcon> = {
+  food: Utensils,
+  sight: Landmark,
+  nature: Leaf,
+  culture: Palette,
+  shopping: ShoppingBag,
+  nightlife: Moon,
+  activity: Ticket,
+  relax: Sparkles,
+  transport: Bus,
+  stay: Bed,
+};
+
+export function formatMoney(amount: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+  } catch {
+    return `${Math.round(amount)} ${currency}`;
+  }
+}
+
+type Props = {
+  itinerary: Itinerary;
+  activeDay: number | null;
+  onActiveDay: (day: number | null) => void;
+  focus: string | null;
+  onFocus: (key: string) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** buttons such as Save / Delete */
+  actions?: ReactNode;
+};
+
+export function ItineraryPanel({
+  itinerary,
+  activeDay,
+  onActiveDay,
+  focus,
+  onFocus,
+  open,
+  onOpenChange,
+  actions,
+}: Props) {
+  const days = itinerary.days.filter((d) => activeDay === null || d.day === activeDay);
+  const overBudget = itinerary.budgetTotal !== null && itinerary.stats.estTotal > itinerary.budgetTotal;
+
+  return (
+    <section
+      aria-label="Itinerary"
+      data-testid="itinerary-panel"
+      className={cn(
+        "absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-background/95 shadow-lg backdrop-blur",
+        open
+          ? "inset-2 md:inset-auto md:top-3 md:bottom-3 md:left-3 md:w-[22rem]"
+          : "top-2 left-2 max-w-[calc(100%-4rem)] md:top-3 md:left-3",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
+        className="flex items-start gap-2 px-4 py-3 text-left hover:bg-muted/50"
+      >
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-semibold">{itinerary.title}</h2>
+          <p className="truncate text-xs text-muted-foreground">
+            {itinerary.destination} · {itinerary.days.length} {itinerary.days.length === 1 ? "day" : "days"} · ≈
+            {formatMoney(itinerary.stats.estTotal, itinerary.currency)} pp
+          </p>
+        </div>
+        {open ? <ChevronUp className="mt-1 size-4 shrink-0" /> : <ChevronDown className="mt-1 size-4 shrink-0" />}
+      </button>
+
+      {open && (
+        <>
+          <div className="flex gap-1.5 overflow-x-auto border-y px-3 py-2" role="tablist" aria-label="Days">
+            <DayTab active={activeDay === null} onClick={() => onActiveDay(null)}>
+              All
+            </DayTab>
+            {itinerary.days.map((d) => (
+              <DayTab
+                key={d.day}
+                active={activeDay === d.day}
+                color={dayColor(d.day)}
+                onClick={() => onActiveDay(d.day)}
+              >
+                Day {d.day}
+              </DayTab>
+            ))}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            {days.map((d) => (
+              <div key={d.day} className="mb-4 last:mb-0">
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+                  <span className="size-2.5 rounded-full" style={{ background: dayColor(d.day) }} aria-hidden />
+                  Day {d.day}: {d.title}
+                </h3>
+                <ol className="space-y-1">
+                  {d.places.map((p, i) => {
+                    const key = stopKey(d.day, i);
+                    const Icon = ICONS[p.category] ?? MapPin;
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          onClick={() => onFocus(key)}
+                          disabled={!p.coords}
+                          className={cn(
+                            "flex w-full gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent",
+                            focus === key && "bg-muted",
+                          )}
+                        >
+                          <span
+                            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                            style={{ background: dayColor(d.day) }}
+                          >
+                            {i + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span className="font-medium">{p.name}</span>
+                              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p.time}</span>
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <Icon className="size-3" aria-hidden />
+                              {p.category} · {Math.round(p.durationMinutes / 15) / 4}h ·{" "}
+                              {p.estCost > 0 ? formatMoney(p.estCost, itinerary.currency) : "free"}
+                              {p.coordsSource === "ai" && (
+                                <em className="not-italic text-amber-600"> · approx. location</em>
+                              )}
+                              {!p.coords && <em className="not-italic text-amber-600"> · not on map</em>}
+                            </span>
+                            {p.note && <span className="mt-1 block text-xs">{p.note}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            ))}
+
+            {itinerary.tips.length > 0 && activeDay === null && (
+              <div className="mt-4 rounded-lg bg-muted/60 p-3 text-xs">
+                <p className="mb-1 font-medium">Tips</p>
+                <ul className="list-disc space-y-1 pl-4">
+                  {itinerary.tips.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <footer className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+            <span className={cn(overBudget && "text-amber-600")}>
+              ≈{formatMoney(itinerary.stats.estTotal, itinerary.currency)}
+              {itinerary.budgetTotal !== null && ` of ${formatMoney(itinerary.budgetTotal, itinerary.currency)} budget`}
+            </span>
+            <span className="flex gap-2">{actions}</span>
+          </footer>
+        </>
+      )}
+    </section>
+  );
+}
+
+function DayTab({
+  active,
+  color,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  color?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        "shrink-0 rounded-full border px-3 py-1 text-xs font-medium",
+        active ? "border-transparent text-white" : "hover:bg-muted",
+      )}
+      style={active ? { background: color ?? "var(--primary)" } : undefined}
+    >
+      {children}
+    </button>
+  );
+}

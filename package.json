@@ -13,7 +13,9 @@
     "test:e2e": "playwright test",
     "db:push": "supabase db push",
     "db:types": "supabase gen types typescript --remote $SUPABASE_PROJECT_REF --schema public > src/lib/supabase/database.types.ts",
-    "postinstall": "node scripts/copy-maplibre-worker.mjs"
+    "postinstall": "node scripts/copy-maplibre-worker.mjs",
+    "eval": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.yaml --max-concurrency 1 --no-cache -o evals/results/latest.json",
+    "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo view"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",
@@ -50,9 +52,11 @@
     "@biomejs/biome": "^2.6.9",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "promptfoo": "^0.126.0",
     "supabase": "^3.4.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",

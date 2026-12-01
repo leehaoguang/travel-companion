@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# LLM evals for the itinerary planner. Run: pnpm eval   (then `pnpm eval:view` for the web report)
+# Uses real free-tier AI calls, so it runs on demand, not in CI.
+description: Travel Companion itinerary quality
+
+prompts:
+  - "{{request}}"
+
+providers:
+  - id: file://provider.ts
+    label: planner (Gemini → OpenRouter chain)
+
+defaultTest:
+  assert:
+    - type: javascript
+      metric: made-a-plan
+      value: |
+        const { itinerary } = JSON.parse(output);
+        return { pass: !!itinerary, score: itinerary ? 1 : 0, reason: itinerary ? "planItinerary was called" : "no itinerary produced" };
+    - type: javascript
+      metric: right-length
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        const want = Number(context.vars.days);
+        const got = itinerary.days.length;
+        return { pass: got === want, score: got === want ? 1 : 0, reason: `wanted ${want} days, got ${got}` };
+    - type: javascript
+      metric: sensible-pace
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        const max = Number(context.vars.maxStops ?? 7);
+        const bad = itinerary.days.filter(d => d.places.length < 2 || d.places.length > max);
+        return { pass: bad.length === 0, score: 1 - bad.length / itinerary.days.length,
+                 reason: bad.length ? `days with too few/many stops: ${bad.map(d => d.day + "(" + d.places.length + ")").join(", ")}` : `2–${max} stops every day` };
+    - type: javascript
+      metric: on-the-map
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        const s = itinerary.stats;
+        const verified = s.located / s.places;
+        const shown = (s.located + s.approximate) / s.places;
+        return { pass: verified >= 0.6 && shown >= 0.9, score: verified,
+                 reason: `${Math.round(verified * 100)}% verified on OpenStreetMap, ${Math.round(shown * 100)}% shown on the map` };
+    - type: javascript
+      metric: times-in-order
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        const bad = itinerary.days.filter(d => d.places.some((p, i) => i > 0 && p.time < d.places[i - 1].time));
+        return { pass: bad.length === 0, score: 1 - bad.length / itinerary.days.length,
+                 reason: bad.length ? `days with times out of order: ${bad.map(d => d.day).join(", ")}` : "every day runs in time order" };
+    - type: javascript
+      metric: within-budget
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        if (!context.vars.hasBudget) return { pass: true, score: 1, reason: "no budget given" };
+        if (itinerary.budgetTotal == null) return { pass: false, score: 0, reason: "budget given but not captured" };
+        const ratio = itinerary.stats.estTotal / itinerary.budgetTotal;
+        return { pass: ratio <= 1.1, score: ratio <= 1.1 ? 1 : 0,
+                 reason: `activities ≈ ${Math.round(ratio * 100)}% of the ${itinerary.budgetTotal} ${itinerary.currency} budget` };
+    - type: javascript
+      metric: right-place
+      value: |
+        const { itinerary } = JSON.parse(output);
+        if (!itinerary) return { pass: false, score: 0, reason: "no itinerary" };
+        const ok = itinerary.destination.toLowerCase().includes(String(context.vars.city).toLowerCase());
+        return { pass: ok, score: ok ? 1 : 0, reason: `destination "${itinerary.destination}"` };
+    - type: latency
+      threshold: 60000
+
+tests:
+  - description: Tokyo, 5 days, budget in USD
+    vars: { request: "5 days in Tokyo, $1,500, I love food and quiet places", days: 5, city: Tokyo, hasBudget: true }
+  - description: Penang weekend with parents (gentle pace)
+    vars: { request: "A relaxed weekend in Penang with my parents", days: 2, city: Penang, maxStops: 5 }
+  - description: Kyoto, 3 days, budget in JPY
+    vars:
+      {
+        request: "3 days in Kyoto for gardens and street food, budget 40000 JPY",
+        days: 3,
+        city: Kyoto,
+        hasBudget: true,
+      }
+  - description: Singapore day with kids
+    vars: { request: "One day in Singapore with two kids aged 6 and 9", days: 1, city: Singapore }
+  - description: Paris on a tight budget
+    vars: { request: "4 days in Paris on a tight budget of 300 euros", days: 4, city: Paris, hasBudget: true }

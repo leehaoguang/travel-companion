@@ -32,6 +32,7 @@ export type Database = {
       places: {
         Row: {
           category: string | null
+          coords_source: string | null
           duration_minutes: number | null
           est_cost: number | null
           id: string
@@ -45,6 +46,7 @@ export type Database = {
         }
         Insert: {
           category?: string | null
+          coords_source?: string | null
           duration_minutes?: number | null
           est_cost?: number | null
           id?: string
@@ -58,6 +60,7 @@ export type Database = {
         }
         Update: {
           category?: string | null
+          coords_source?: string | null
           duration_minutes?: number | null
           est_cost?: number | null
           id?: string
@@ -190,7 +193,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_trip: { Args: { trip_id: string }; Returns: Json }
       heartbeat: { Args: never; Returns: string }
+      save_trip: { Args: { itinerary: Json }; Returns: string }
     }
     Enums: {
       [_ in never]: never

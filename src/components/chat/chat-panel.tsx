@@ -1,31 +1,63 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { ArrowUp, Square } from "lucide-react";
+import type { InferUITools, UIDataTypes, UIMessage } from "ai";
+import { ArrowUp, Loader2, MapPinned, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
+import { formatMoney } from "@/components/itinerary/itinerary-panel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import type { tools } from "@/lib/ai/tools";
+import type { Itinerary } from "@/lib/itinerary/schema";
+
+/** Chat messages typed with our tools, so `tool-planItinerary` parts have typed input/output. */
+export type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>;
 
 const SUGGESTIONS = [
   "5 days in Tokyo, $1,500, I love food and quiet places",
   "A relaxed weekend in Penang with my parents",
-  "Backpacking Vietnam north to south in 2 weeks",
+  "3 days in Kyoto for gardens and street food",
 ];
 
-export function ChatPanel() {
+type Props = {
+  /** Called whenever the AI produces a new itinerary. */
+  onItinerary?: (itinerary: Itinerary) => void;
+  /** Called when the user clicks "Show on map" on an itinerary card. */
+  onShowItinerary?: (itinerary: Itinerary) => void;
+};
+
+export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status, stop } = useChat({
+  const { messages, sendMessage, status, stop } = useChat<ChatMessage>({
     onError: (e) => toast.error(e.message || "Something went wrong. Please try again."),
   });
   const bottom = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
+  const lastSeen = useRef<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on every new message to keep the latest in view
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
+
+  // Push the newest finished itinerary up to the planner (map + day list).
+  useEffect(() => {
+    for (let mi = messages.length - 1; mi >= 0; mi--) {
+      const parts = messages[mi].parts;
+      for (let pi = parts.length - 1; pi >= 0; pi--) {
+        const p = parts[pi];
+        if (p.type === "tool-planItinerary" && p.state === "output-available") {
+          if (lastSeen.current !== p.toolCallId) {
+            lastSeen.current = p.toolCallId;
+            onItinerary?.(p.output);
+          }
+          return;
+        }
+      }
+    }
+  }, [messages, onItinerary]);
 
   function send(text: string) {
     const t = text.trim();
@@ -41,7 +73,8 @@ export function ChatPanel() {
           <div className="mx-auto max-w-md pt-8">
             <h1 className="text-xl font-semibold">Where to next?</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Tell me where you want to go, for how long, and what you enjoy.
+              Tell me where you want to go, for how long, and what you enjoy. I&apos;ll draw a day-by-day plan on the
+              map.
             </p>
             <div className="mt-5 flex flex-col gap-2">
               {SUGGESTIONS.map((s) => (
@@ -58,28 +91,72 @@ export function ChatPanel() {
           </div>
         ) : (
           <ul className="flex flex-col gap-4">
-            {messages.map((m) => (
-              <li
-                key={m.id}
-                data-role={m.role}
-                className={
-                  m.role === "user"
-                    ? "ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground"
-                    : "max-w-[95%]"
-                }
-              >
-                {m.role === "user" ? (
-                  m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
-                ) : (
-                  <Streamdown
-                    className="text-sm leading-relaxed"
-                    isAnimating={status === "streaming" && m.id === messages.at(-1)?.id}
-                  >
-                    {m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}
-                  </Streamdown>
-                )}
-              </li>
-            ))}
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <li
+                  key={m.id}
+                  data-role="user"
+                  className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+                >
+                  {m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}
+                </li>
+              ) : (
+                <li key={m.id} data-role="assistant" className="flex max-w-[95%] flex-col gap-3">
+                  {m.parts.map((p, i) => {
+                    const key = `${m.id}-${i}`;
+                    if (p.type === "text") {
+                      return (
+                        <Streamdown
+                          key={key}
+                          className="text-sm leading-relaxed"
+                          isAnimating={status === "streaming" && m.id === messages.at(-1)?.id}
+                        >
+                          {p.text}
+                        </Streamdown>
+                      );
+                    }
+                    if (p.type === "tool-planItinerary") {
+                      if (p.state === "output-available") {
+                        return <ItineraryCard key={key} itinerary={p.output} onShow={onShowItinerary} />;
+                      }
+                      if (p.state === "output-error") {
+                        // The AI usually fixes its own mistake in a later step; only show an error if it didn't.
+                        const recovered = m.parts
+                          .slice(i + 1)
+                          .some((q) => q.type === "tool-planItinerary" && q.state !== "output-error");
+                        if (recovered) return null;
+                        const stillWorking = status === "streaming" && m.id === messages.at(-1)?.id;
+                        if (stillWorking) {
+                          return (
+                            <p
+                              key={key}
+                              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground"
+                            >
+                              <Loader2 className="size-4 animate-spin" /> Tidying up the plan…
+                            </p>
+                          );
+                        }
+                        return (
+                          <p key={key} className="flex items-center gap-2 text-sm text-destructive">
+                            <TriangleAlert className="size-4" /> I couldn&apos;t build that itinerary. Try rephrasing?
+                          </p>
+                        );
+                      }
+                      return (
+                        <p
+                          key={key}
+                          className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground"
+                        >
+                          <Loader2 className="size-4 animate-spin" />
+                          {p.state === "input-streaming" ? "Planning your days…" : "Finding every place on the map…"}
+                        </p>
+                      );
+                    }
+                    return null;
+                  })}
+                </li>
+              ),
+            )}
             {status === "submitted" && <li className="text-sm text-muted-foreground">Thinking…</li>}
           </ul>
         )}
@@ -103,7 +180,7 @@ export function ChatPanel() {
                 send(input);
               }
             }}
-            placeholder="Describe your trip…"
+            placeholder={messages.length ? "Ask for changes, e.g. 'make day 2 more relaxed'…" : "Describe your trip…"}
             aria-label="Message"
             rows={2}
             maxLength={2000}
@@ -133,9 +210,32 @@ export function ChatPanel() {
           )}
         </div>
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          AI can make mistakes. Don&apos;t share sensitive personal information.
+          AI can make mistakes. Check prices and opening hours. Don&apos;t share sensitive personal information.
         </p>
       </form>
+    </div>
+  );
+}
+
+function ItineraryCard({ itinerary, onShow }: { itinerary: Itinerary; onShow?: (it: Itinerary) => void }) {
+  const { stats } = itinerary;
+  return (
+    <div data-testid="itinerary-card" className="rounded-xl border bg-card p-3 text-sm">
+      <div className="flex items-start gap-3">
+        <MapPinned className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{itinerary.title}</p>
+          <p className="text-xs text-muted-foreground">
+            {itinerary.days.length} {itinerary.days.length === 1 ? "day" : "days"} · {stats.places} places ·{" "}
+            {stats.located + stats.approximate} on the map · ≈{formatMoney(stats.estTotal, itinerary.currency)} pp
+          </p>
+        </div>
+      </div>
+      {onShow && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onShow(itinerary)}>
+          Show on map
+        </Button>
+      )}
     </div>
   );
 }

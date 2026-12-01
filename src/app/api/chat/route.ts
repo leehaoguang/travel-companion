@@ -1,6 +1,8 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  InvalidToolInputError,
+  isStepCount,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -9,11 +11,13 @@ import { after } from "next/server";
 import { z } from "zod";
 import { chatModel } from "@/lib/ai/models";
 import { SYSTEM_PROMPT } from "@/lib/ai/prompt";
+import { repairToolCall } from "@/lib/ai/repair";
+import { tools } from "@/lib/ai/tools";
 import { checkChatLimit } from "@/lib/ratelimit";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { flushTraces } from "@/lib/tracing";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const Body = z.object({
   messages: z
@@ -35,7 +39,12 @@ export async function POST(req: Request) {
     model: chatModel(),
     system: SYSTEM_PROMPT,
     messages: await convertToModelMessages(parsed.data.messages),
-    maxOutputTokens: 1500,
+    tools,
+    // Fix small formatting mistakes in the AI's itinerary instead of failing (see lib/ai/repair.ts).
+    repairToolCall,
+    // Plan (tool call) → read the tool summary → write a short reply. Allow one retry/edit.
+    stopWhen: isStepCount(4),
+    maxOutputTokens: 6000,
     telemetry: { functionId: "chat" },
   });
 
@@ -44,7 +53,10 @@ export async function POST(req: Request) {
     stream: toUIMessageStream({
       stream: result.stream,
       // Provider errors are masked by default; give people something useful without leaking details.
-      onError: () => "Our free AI models are busy right now. Please try again in a minute.",
+      onError: (e) =>
+        InvalidToolInputError.isInstance(e)
+          ? "The plan came back malformed; asking the AI to fix it…"
+          : "Our free AI models are busy right now. Please try again in a minute.",
     }),
   });
 }

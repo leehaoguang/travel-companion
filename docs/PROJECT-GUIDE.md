@@ -2,7 +2,7 @@
 
 This guide explains **everything that has been built so far**: what the app does, every tool used and why, how the pieces talk to each other, where each thing lives in the code, and which engineering skills each part shows. You can read it without opening the code.
 
-> **Where things stand:** Phase 0 (foundations) is complete and **live at <https://trip-companion-ai.vercel.app>**. Phase 1 (real itineraries drawn on the map) is next.
+> **Where things stand:** Phases 0 (foundations) and **1 (AI trip planning on the map)** are complete and **live at <https://trip-companion-ai.vercel.app>**. Phase 2 (planning together + budgets) is next.
 > Private account details and keys are **not** in this guide or anywhere in git. They're in the local `.env` file, which is gitignored and only on your computer.
 
 ---
@@ -11,7 +11,7 @@ This guide explains **everything that has been built so far**: what the app does
 
 1. [The idea, and what works today](#1-the-idea-and-what-works-today)
 2. [The big picture (stack diagram)](#2-the-big-picture)
-3. [What happens when someone sends a chat message](#3-what-happens-when-someone-sends-a-chat-message)
+3. [What happens when someone asks for a trip](#3-what-happens-when-someone-asks-for-a-trip)
 4. [What happens when someone signs in](#4-what-happens-when-someone-signs-in)
 5. [Every tool in the stack, in plain words](#5-every-tool-in-the-stack-in-plain-words)
 6. [How each feature was built](#6-how-each-feature-was-built)
@@ -34,24 +34,27 @@ This guide explains **everything that has been built so far**: what the app does
 | Phase                 | What people get                                                                                               | Status  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
 | 0 · Foundations       | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app, plus all the "plumbing" | ✅ Done |
-| 1 · Plan              | The AI builds a real day-by-day itinerary and draws it on the map                                             | Next    |
-| 2 · Together & budget | Plan with friends live, vote on places, scan receipts, split costs                                            | Planned |
+| 1 · Plan              | The AI builds a real day-by-day itinerary and draws it on the map; edit it by chatting; save it               | ✅ Done |
+| 2 · Together & budget | Plan with friends live, vote on places, scan receipts, split costs                                            | Next    |
 | 3 · On the trip       | Location-aware suggestions, camera menu translation, voice guide                                              | Planned |
 | 4 · Offline & memory  | Works without data abroad; learns your travel style                                                           | Planned |
 | 5 · After the trip    | Auto travel journal, shareable trip pages, copy others' itineraries                                           | Planned |
 
-**What a visitor can do today (Phase 0)**
+**What a visitor can do today**
 
-- Open the **landing page** (`/`), which explains the product.
-- Open the **planner** (`/plan`): chat with the AI on the left, explore a world map on the right. AI answers stream in word by word, with proper formatting (headings, bold, lists).
-- **Sign in** (`/login`) with Google or with a one-time link sent to their email.
-- Switch **light/dark mode**. On a phone, the layout stacks and the site can be **installed** to the home screen like an app.
+- Open the **planner** (`/plan`) and type something like _"3 days in Kyoto for gardens and street food, budget 40000 JPY"_. In 5–30 seconds the AI:
+  - builds a **day-by-day itinerary**: real places, times, durations, cost estimates and tips,
+  - **draws it on the map**: numbered stops, a coloured dashed route for each day,
+  - shows a **day list** next to the map with **day tabs** (All · Day 1 · Day 2…). Clicking a stop flies the map there.
+- **Change it by chatting:** _"make day 2 more relaxed"_ or _"swap the museum for a market"_. The AI re-plans and the map updates.
+- **Sign in** (Google or email link) and press **Save trip**. Saved trips live under **My trips** (`/trips`), each with its own map page (`/trips/<id>`), and can be deleted.
+- Everything works in **light/dark mode** and on **phones** (the plan collapses so the map stays usable), and the site can be **installed** like an app.
 
-**What's ready behind the scenes (not visible yet, used from Phase 1)**
+**Behind the scenes**
 
-- A database with tables for trips, days and places, locked down so each person only sees their own data.
-- Protection against abuse (message limits), automatic backup AI models, error tracking, AI tracing and usage analytics.
-- Automated tests and checks that run on every push to GitHub.
+- The AI fills in a strict **itinerary form** (a "tool call"), and every place is then **looked up on OpenStreetMap** to get its real position. If a place can't be verified, the AI's own estimate is shown and marked "approximate".
+- A database locked down so each person only ever sees their own trips; message limits; backup AI models; error tracking, AI tracing and analytics.
+- **22 unit tests, 9 browser tests and 5 AI-quality evals** (see [EVALS.md](EVALS.md)).
 
 ---
 
@@ -72,6 +75,9 @@ flowchart TB
     AUTH["/auth/callback, /auth/signout"]
     RL["Rate limiter"]
     FB["AI model chain<br/>with fallback"]
+    TOOL["planItinerary tool<br/>(+ repair)"]
+    GEO["Geocoder chain<br/>+ 30-day cache"]
+    ACT["Server Actions<br/>save / delete trip"]
     OT["OpenTelemetry<br/>tracing"]
   end
 
@@ -85,6 +91,8 @@ flowchart TB
     SEN["Sentry"]
     POS["PostHog"]
     GG["Google OAuth"]
+    PHO["Photon<br/>(OSM geocoder)"]
+    NOM["Nominatim<br/>(OSM geocoder)"]
   end
 
   ML -->|vector tiles| OFM
@@ -93,6 +101,11 @@ flowchart TB
   API --> FB
   FB -->|1st choice| GEM
   FB -.->|if busy| OR
+  FB -->|AI calls the tool| TOOL --> GEO
+  GEO -->|1st| PHO
+  GEO -.->|fallback, 1 req/s| NOM
+  GEO -->|cache| UP
+  UI -->|Save trip| ACT -->|save_trip()| SB
   API --> OT --> LF
   UI -->|sign in| SB
   SB --> GG
@@ -109,48 +122,51 @@ flowchart TB
 
 ---
 
-## 3. What happens when someone sends a chat message
+## 3. What happens when someone asks for a trip
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as User (browser)
-  participant C as ChatPanel (React)
+  participant P as Planner (React)
   participant A as /api/chat (server)
-  participant R as Upstash (rate limit)
-  participant M as Model chain
-  participant G as Gemini
-  participant O as OpenRouter
+  participant R as Upstash (limits + cache)
+  participant M as Model chain (Gemini → OpenRouter)
+  participant T as planItinerary tool
+  participant G as Geocoders (Photon → Nominatim)
   participant L as Langfuse
 
-  U->>C: types "3 days in Kyoto…" and presses Enter
-  C->>A: POST all messages so far (useChat hook)
-  A->>A: validate the request (Zod)
-  A->>A: who is this? (Supabase session cookie, if signed in)
-  A->>R: count this message (per user / per guest IP / global)
+  U->>P: "3 days in Kyoto, gardens + street food, 40000 JPY"
+  P->>A: POST the conversation (useChat hook)
+  A->>A: validate (Zod), identify user (cookie)
+  A->>R: count this message (per user / guest IP / global)
   alt over the limit
-    R-->>A: blocked
-    A-->>C: 429 "Sign in to keep chatting…"
-    C-->>U: shows a friendly toast
+    A-->>P: 429 "Sign in to keep chatting…"
   else allowed
-    A->>M: streamText(system prompt + messages)
-    M->>G: ask gemini-3.5-flash-lite
-    alt Gemini busy / fails before any words
-      M->>G: try gemini-3.1-flash-lite
-      M->>O: then OpenRouter free models
+    A->>M: streamText(system prompt, messages, tools)
+    M-->>A: tool call: planItinerary({ title, days: [ { places: [...] } ] })
+    opt the AI made a small formatting mistake
+      A->>A: repairToolCall fixes it (no extra AI call)
     end
-    M-->>A: stream of words
-    A-->>C: streamed back chunk by chunk
-    C-->>U: text appears live, formatted by Streamdown
-    A->>L: trace: prompt, answer, tokens, time, which model
+    A->>T: run the tool
+    T->>R: cached location for each place?
+    T->>G: look up the rest (2 at a time)
+    G-->>T: coordinates (or not found → use AI's estimate if nearby)
+    T-->>P: full itinerary with coordinates → map + day list update
+    T-->>M: short summary only ("12/12 places found, ≈¥10,500 of ¥40,000")
+    M-->>A: 2–4 sentence reply
+    A-->>P: reply streams in
+    A->>L: trace every step (prompt, tool call, tokens, timing, model used)
   end
 ```
 
 Key points:
 
-- **Streaming** means the answer shows up as it's generated, not after 10 seconds of waiting.
-- **The system prompt** (`src/lib/ai/prompt.ts`) gives the AI its personality and rules: friendly, concise, travel-only, never invent prices or opening hours as facts.
-- **Nothing secret reaches the browser.** The AI keys live only on the server.
+- **Tool calling** is how an AI takes an _action_ instead of just writing text. We give the model a tool called `planItinerary` with a strict **schema** (a form with required fields: places, times, costs…). The model fills in the form; our code does the rest.
+- **The user and the model see different things.** The browser gets the full itinerary for the map. The model only gets a short summary back, which saves tokens and stops it pasting the whole plan into the chat.
+- **Streaming** means the chat updates live ("Planning your days…" → "Finding every place on the map…" → itinerary card → reply).
+- **The system prompt** (`src/lib/ai/prompt.ts`) sets the rules: plan as soon as the destination is known, real place names, 3–6 stops a day, convert budgets to the local currency, "a weekend = 2 days", short replies, never state prices as facts.
+- **Nothing secret reaches the browser.** AI keys live only on the server.
 
 ---
 
@@ -202,29 +218,37 @@ sequenceDiagram
 
 ### Maps
 
-| Tool                 | What it is                                         | Why                                                | Where                        |
-| -------------------- | -------------------------------------------------- | -------------------------------------------------- | ---------------------------- |
-| **MapLibre GL JS 6** | Open-source map renderer (draws maps with the GPU) | Free; same power as Mapbox/Google without the bill | `trip-map.tsx`               |
-| **OpenFreeMap**      | Free hosted map tiles from OpenStreetMap data      | No API key, no usage limits                        | style URLs in `trip-map.tsx` |
+| Tool                 | What it is                                                       | Why                                                              | Where                        |
+| -------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------- |
+| **MapLibre GL JS 6** | Open-source map renderer (draws maps with the GPU)               | Free; same power as Mapbox/Google without the bill               | `trip-map.tsx`               |
+| **OpenFreeMap**      | Free hosted map tiles from OpenStreetMap data                    | No API key, no usage limits                                      | style URLs in `trip-map.tsx` |
+| **Photon**           | Free search engine over OpenStreetMap (place name → coordinates) | Fast, no key; first choice for geocoding                         | `src/lib/geo/geocode.ts`     |
+| **Nominatim**        | OpenStreetMap's official geocoder                                | Backup when Photon is busy; we respect its 1 request/second rule | `src/lib/geo/geocode.ts`     |
+| **GeoJSON**          | Standard format for map shapes (points, lines)                   | Draws each day's route line on the map                           | `trip-map.tsx`               |
 
 ### AI
 
-| Tool                           | What it is                                                                                        | Why                                                                      | Where                                               |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
-| **Vercel AI SDK 7**            | A TypeScript library to talk to any AI model, stream answers and build chat UIs                   | One API for many providers; `useChat` hook; middleware; telemetry        | `api/chat/route.ts`, `chat-panel.tsx`               |
-| **Google Gemini** (free tier)  | Google's AI models                                                                                | Good quality and free; `gemini-3.5-flash-lite` first                     | `src/lib/ai/models.ts`                              |
-| **OpenRouter** (free models)   | One API that reaches many AI models; `openrouter/free` routes to whatever free model is available | Backup when Gemini is busy. Key has a $0 limit so it can't cost anything | `models.ts`                                         |
-| **Custom fallback middleware** | Our own code that switches model if one fails                                                     | Free models get overloaded often                                         | `models.ts` → `fallbackMiddleware`, `startedStream` |
+| Tool                                 | What it is                                                                                        | Why                                                                                               | Where                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Vercel AI SDK 7**                  | A TypeScript library to talk to any AI model, stream answers and build chat UIs                   | One API for many providers; `useChat` hook; middleware; telemetry                                 | `api/chat/route.ts`, `chat-panel.tsx`                |
+| **Google Gemini** (free tier)        | Google's AI models                                                                                | Good quality and free; `gemini-3.5-flash-lite` first                                              | `src/lib/ai/models.ts`                               |
+| **OpenRouter** (free models)         | One API that reaches many AI models; `openrouter/free` routes to whatever free model is available | Backup when Gemini is busy. Key has a $0 limit so it can't cost anything                          | `models.ts`                                          |
+| **Custom fallback middleware**       | Our own code that switches model if one fails                                                     | Free models get overloaded often                                                                  | `models.ts` → `fallbackMiddleware`, `startedStream`  |
+| **Tool calling + structured output** | The AI fills in a strict form (Zod schema) instead of free text                                   | Turns the AI's ideas into data the app can draw, save and check                                   | `src/lib/ai/tools.ts`, `src/lib/itinerary/schema.ts` |
+| **Tool-call repair**                 | Our code that fixes small formatting mistakes in the AI's form                                    | Free models sometimes miss a field or mangle a key; repairing is faster and cheaper than retrying | `src/lib/ai/repair.ts`                               |
+| **promptfoo**                        | Open-source tool for testing AI output quality ("evals")                                          | Proves the itineraries are actually good, and catches regressions when the prompt changes         | `evals/`, [EVALS.md](EVALS.md)                       |
 
 ### Data, sign-in and protection
 
-| Tool                         | What it is                                                   | Why                                                         | Where                                       |
-| ---------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------- |
-| **Supabase**                 | Hosted Postgres database + sign-in + file storage + realtime | Generous free tier, real SQL, built-in auth                 | `src/lib/supabase/`, `supabase/migrations/` |
-| **PostgreSQL + PostGIS**     | The database, plus its geography extension                   | Store places as real coordinates; distance queries later    | migration file                              |
-| **Row Level Security (RLS)** | Database rules saying who can see which rows                 | Security enforced by the database itself, not just app code | migration file                              |
-| **Upstash Redis**            | A hosted, serverless key-value store                         | Fast counters for rate limiting, free tier                  | `src/lib/ratelimit.ts`                      |
-| **Zod**                      | Checks that incoming data has the right shape                | Rejects bad requests early                                  | `api/chat/route.ts`                         |
+| Tool                         | What it is                                                   | Why                                                              | Where                                           |
+| ---------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------- |
+| **Supabase**                 | Hosted Postgres database + sign-in + file storage + realtime | Generous free tier, real SQL, built-in auth                      | `src/lib/supabase/`, `supabase/migrations/`     |
+| **PostgreSQL + PostGIS**     | The database, plus its geography extension                   | Store places as real coordinates; distance queries later         | migration file                                  |
+| **Row Level Security (RLS)** | Database rules saying who can see which rows                 | Security enforced by the database itself, not just app code      | migration file                                  |
+| **Upstash Redis**            | A hosted, serverless key-value store                         | Fast counters for rate limiting, free tier                       | `src/lib/ratelimit.ts`                          |
+| **Zod**                      | Checks that incoming data has the right shape                | Rejects bad requests early; also defines the AI's itinerary form | `api/chat/route.ts`, `itinerary/schema.ts`      |
+| **Postgres functions (RPC)** | SQL functions callable from the app                          | Save a whole trip in one atomic call; load it back as JSON       | `supabase/migrations/…_save_and_load_trips.sql` |
+| **Server Actions**           | Server code that a button can call directly (Next.js)        | "Save trip" / "Delete" without writing an API route              | `src/app/trips/actions.ts`                      |
 
 ### Monitoring ("observability")
 
@@ -241,11 +265,12 @@ sequenceDiagram
 | ------------------ | --------------------------------------------------------------------------- | ------------------------------------------- |
 | **pnpm**           | Installs packages (faster, stricter npm)                                    | `package.json`, `pnpm-lock.yaml`            |
 | **Biome 2**        | Linting (finds problems) and formatting (consistent style) in one fast tool | `biome.json`                                |
-| **Vitest**         | Unit tests (small, fast tests of single functions)                          | `src/lib/ai/models.test.ts`                 |
+| **Vitest**         | Unit tests (small, fast tests of single functions)                          | `src/**/*.test.ts` (22 tests)               |
 | **Playwright**     | End-to-end tests: drives a real browser through the app                     | `e2e/smoke.spec.ts`, `playwright.config.ts` |
 | **GitHub Actions** | Runs checks automatically on GitHub                                         | `.github/workflows/`                        |
 | **Dependabot**     | Opens pull requests to keep packages up to date                             | `.github/dependabot.yml`                    |
 | **Supabase CLI**   | Applies database changes and generates types                                | `pnpm db:push`, `pnpm db:types`             |
+| **promptfoo**      | AI-quality evals: scores real itineraries on 7 checks                       | `pnpm eval`, `evals/promptfooconfig.yaml`   |
 
 ---
 
@@ -365,6 +390,81 @@ Counters live in Upstash Redis using a _sliding window_ algorithm. Without Upsta
 - Brand colour is a travel **teal**, set as CSS variables in `globals.css` (with separate light and dark values) and used by every component.
 - Footer and map show the required OpenStreetMap/OpenFreeMap credits.
 
+### 6.10 Phase 1 · The itinerary "form" (schema)
+
+Everything in Phase 1 revolves around one data shape, defined with Zod in `src/lib/itinerary/schema.ts`:
+
+```
+Itinerary
+├── title, destination, currency (e.g. JPY), budgetTotal (or null), tips[]
+└── days[]  (1–10)
+    ├── day, title ("Temples & tea in Higashiyama")
+    └── places[] (1–8)
+        ├── name, category (food / sight / nature / …), time "09:30", durationMinutes, estCost, note
+        ├── approxLat / approxLng   ← the AI's own estimate of where it is
+        └── coords [lng, lat] + coordsSource ("osm" verified / "ai" approximate / null)   ← added by our server
+```
+
+The same shape is used **everywhere**: it's the AI's tool form, what the map draws, what the day list shows, what gets saved to the database, and what the evals score. One definition means these can't drift apart, and TypeScript types are generated from it automatically.
+
+### 6.11 Phase 1 · How the AI "draws" a trip (tool calling)
+
+- `src/lib/ai/tools.ts` defines **`planItinerary`**: description + input schema (the form above) + an `execute` function.
+- In `/api/chat`, `streamText` is given `tools` and `stopWhen: isStepCount(4)`: the model may call the tool, read its result, and then write a reply. That makes it a small **agent loop**.
+- When the model calls the tool, `execute` runs on our server. It looks up every place (next section) and returns the full itinerary.
+- **`toModelOutput`** controls what the _model_ sees: a one-paragraph summary instead of the full plan. That keeps the conversation short (cheaper, faster) and tells the model which places couldn't be verified, so it can fix them.
+- **Editing by chat** works because the previous tool call stays in the conversation history. When you say "make day 2 more relaxed", the model sees its last plan and calls the tool again with the complete updated version.
+- **Repairing mistakes** (`src/lib/ai/repair.ts`): free models sometimes send a near-miss, such as a missing `title` or a key typed as `-destination`. The AI SDK's `repairToolCall` hook lets our code fix these deterministically (strip junk from keys, fill defaults, normalise "9:00" → "09:00", trim overlong text) _before_ the call fails. Only if the fixed version still doesn't fit the schema does the model retry. The chat shows "Tidying up the plan…" rather than an error.
+
+### 6.12 Phase 1 · Finding every place on the map (geocoding)
+
+_Geocoding_ means turning a name ("Nishiki Market") into coordinates. The AI's guesses can be off by hundreds of metres, so we verify each place against OpenStreetMap:
+
+```mermaid
+flowchart LR
+  A[Place name from the AI] --> C{In cache?<br/>Upstash, 30 days}
+  C -- yes --> Z[Use it]
+  C -- no --> P[Photon<br/>fast, free]
+  P -- found within 80 km --> Z
+  P -- error --> X[Skip Photon for 5 min<br/>circuit breaker] --> N
+  P -- nothing --> N[Nominatim<br/>queued: 1 request/second]
+  N -- found within 80 km --> Z
+  N -- nothing --> V{Try simpler name?<br/>drop subtitle / generic word}
+  V -- yes --> P
+  V -- no --> AI{AI's estimate within<br/>80 km of destination?}
+  AI -- yes --> AP[Show as approximate<br/>dashed marker]
+  AI -- no --> NO[List it without a pin]
+```
+
+Rules that keep this reliable and polite:
+
+- **Distance check:** a result more than 80 km from the destination is rejected, so "Central Station" for a Kyoto trip can't land in Sydney.
+- **Only real answers are cached.** If a service errors, nothing is cached and we try again next time. (An early version cached errors as "not found"; a test caught it.)
+- **Low concurrency:** 2 lookups at a time, and Nominatim requests are queued 1.1 s apart, as its usage policy requires.
+- **Name variants:** "Cheong Fatt Tze - The Blue Mansion" → "Cheong Fatt Tze"; "Kebaya Dining Room" → "Kebaya". These are tried only if the full name finds nothing.
+
+### 6.13 Phase 1 · Drawing it: map, routes and the day list
+
+- `src/components/planner/planner.tsx` holds the shared state: the current itinerary, which day is selected, which stop is focused. It passes these to the chat, the map and the day list.
+- **Map** (`trip-map.tsx`): numbered circular **markers** in each day's colour (dashed border = approximate location), and a dashed **route line** per day drawn as a GeoJSON layer. It zooms to fit the visible stops, leaving room for the panel. Selecting a stop flies there and opens a popup. Route lines are redrawn automatically when the light/dark basemap changes.
+- **Day list** (`itinerary-panel.tsx`): title, estimated spend vs budget (amber if over), day tabs, each stop with time, category icon, duration, cost and tip. Click a stop to see it on the map. It collapses on phones.
+- **Chat card:** each plan shows as a compact card ("3 days · 12 places · 12 on the map · ≈¥10,500 pp") with **Show on map**, so you can go back to an earlier version of the plan.
+- The latest plan is kept in the browser's `sessionStorage`, so it survives a trip to the sign-in page.
+
+### 6.14 Phase 1 · Saving and loading trips
+
+- **Save trip** (signed in) calls a **Server Action** (`src/app/trips/actions.ts`). It re-validates the itinerary with Zod, then calls the Postgres function **`save_trip(itinerary)`**, which inserts the trip, its days and its places (with PostGIS points) in **one transaction**: all or nothing.
+- **Load** uses **`get_trip(id)`**, which builds the itinerary JSON inside the database (converting PostGIS points back to `[lng, lat]`). One request per trip page.
+- Both functions run as `SECURITY INVOKER`, so **Row Level Security still applies**: you can only save as yourself and only read your own trips. This was proven with a test inside a rolled-back transaction: the owner can load the trip, a second fake user gets nothing.
+- That same test found a real bug: the tables had **no permissions granted** to signed-in users at all (RLS only _narrows_ access, it doesn't grant it). Migration `…_table_grants.sql` fixed it before any user hit it.
+- Pages: **`/trips`** lists your trips, **`/trips/[id]`** shows one on the map with a **Delete** button. Both redirect to sign-in if you're signed out.
+
+### 6.15 Phase 1 · Measuring quality (evals)
+
+Unit tests check _code_; **evals check the AI's output**. `evals/promptfooconfig.yaml` runs 5 realistic requests (Tokyo with a USD budget, a Penang weekend with parents, Kyoto with a JPY budget, Singapore with kids, Paris on €300) through the **real** pipeline, and scores each on 7 checks: made a plan, right number of days, sensible pace, places verified on the map, times in order, within budget, right city. Plus latency under 60 s.
+
+The first run scored **3/5** and found two real problems: a **$1,500 budget saved as 1,500 JPY**, and **"a weekend" planned as 3 days**. After prompt and lookup fixes, **5/5**. Full write-up: [EVALS.md](EVALS.md).
+
 ---
 
 ## 7. Tour of the code
@@ -375,71 +475,76 @@ travel-companion/
 │   ├── app/                         ← pages and server routes (Next.js App Router)
 │   │   ├── layout.tsx               ← wraps every page: fonts, theme, toasts, map CSS
 │   │   ├── page.tsx                 ← "/" landing page
-│   │   ├── plan/page.tsx            ← "/plan" chat + map planner
-│   │   ├── login/page.tsx           ← "/login" sign-in page
-│   │   ├── api/chat/route.ts        ← AI endpoint (validate → limit → stream)
-│   │   ├── auth/callback/route.ts   ← finishes Google/email sign-in
-│   │   ├── auth/signout/route.ts    ← signs out
+│   │   ├── plan/page.tsx            ← "/plan" the planner (chat + map + day list)
+│   │   ├── trips/page.tsx           ← "/trips" my saved trips            (Phase 1)
+│   │   ├── trips/[id]/page.tsx      ← "/trips/<id>" one saved trip       (Phase 1)
+│   │   ├── trips/actions.ts         ← Server Actions: save / delete trip (Phase 1)
+│   │   ├── login/page.tsx, privacy/page.tsx
+│   │   ├── api/chat/route.ts        ← AI endpoint: validate → limit → stream with tools
+│   │   ├── auth/callback/route.ts, auth/signout/route.ts
 │   │   ├── manifest.ts, icon.svg    ← "install as app" info and icon
-│   │   └── globals.css              ← Tailwind setup, brand colours, map tweaks
+│   │   └── globals.css              ← Tailwind setup, brand colours, map markers
 │   ├── components/
-│   │   ├── chat/chat-panel.tsx      ← the chat UI
-│   │   ├── map/trip-map.tsx         ← the MapLibre map
-│   │   ├── auth/login-form.tsx      ← Google button + email form
-│   │   ├── auth/user-menu.tsx       ← avatar/name + sign out (server component)
-│   │   ├── site-header.tsx, theme-toggle.tsx
+│   │   ├── planner/planner.tsx      ← shared state for chat ↔ map ↔ day list (Phase 1)
+│   │   ├── chat/chat-panel.tsx      ← chat UI, progress states, itinerary cards
+│   │   ├── map/trip-map.tsx         ← MapLibre map: markers, routes, fit, focus
+│   │   ├── itinerary/itinerary-panel.tsx ← day tabs + stop list + budget (Phase 1)
+│   │   ├── trips/trip-view.tsx      ← saved-trip view with delete (Phase 1)
+│   │   ├── auth/…, site-header.tsx, theme-toggle.tsx
 │   │   └── ui/                      ← shadcn/ui building blocks (button, input…)
 │   ├── lib/
+│   │   ├── itinerary/schema.ts      ← THE itinerary shape (Zod) used everywhere (Phase 1)
+│   │   ├── itinerary/locate.ts      ← adds coordinates to every place (Phase 1)
+│   │   ├── geo/geocode.ts           ← Photon → Nominatim chain, cache, circuit breaker (Phase 1)
+│   │   ├── geo/distance.ts          ← distance + bounding box maths
+│   │   ├── ai/tools.ts              ← the planItinerary tool + model summary (Phase 1)
+│   │   ├── ai/repair.ts             ← fixes near-miss tool calls (Phase 1)
 │   │   ├── ai/models.ts             ← model chain + fallback middleware
-│   │   ├── ai/models.test.ts        ← unit tests for the above
 │   │   ├── ai/prompt.ts             ← the AI's instructions (system prompt)
-│   │   ├── supabase/client.ts       ← Supabase in the browser
-│   │   ├── supabase/server.ts       ← Supabase on the server + getCurrentUser()
-│   │   ├── supabase/database.types.ts ← generated DB types
-│   │   ├── ratelimit.ts             ← Upstash limits
-│   │   ├── tracing.ts               ← Langfuse span processor
-│   │   ├── env.ts                   ← "is Supabase configured?" helpers
-│   │   └── utils.ts                 ← cn() class helper
+│   │   ├── supabase/…               ← browser/server clients + generated DB types
+│   │   ├── ratelimit.ts, tracing.ts, env.ts, utils.ts
+│   │   └── **/*.test.ts             ← 22 unit tests
 │   ├── proxy.ts                     ← runs before requests: refresh session
-│   ├── instrumentation.ts           ← server start-up: tracing + Sentry
-│   └── instrumentation-client.ts    ← browser start-up: PostHog + Sentry
-├── supabase/
-│   ├── migrations/…_init.sql        ← the whole database schema + security rules
-│   └── config.jsonc                 ← Supabase CLI settings
-├── e2e/smoke.spec.ts                ← browser tests (Playwright)
+│   └── instrumentation*.ts          ← start-up: tracing, Sentry, PostHog
+├── supabase/migrations/
+│   ├── …_init.sql                   ← tables, PostGIS, Row Level Security
+│   ├── …_save_and_load_trips.sql    ← save_trip() / get_trip() functions (Phase 1)
+│   └── …_table_grants.sql           ← permissions for signed-in users (Phase 1)
+├── evals/                           ← promptfoo AI-quality evals (Phase 1)
+│   ├── promptfooconfig.yaml         ← 5 trip requests × 7 checks
+│   └── provider.ts                  ← runs the real planning pipeline
+├── e2e/smoke.spec.ts                ← browser tests (Playwright), incl. a live AI plan
 ├── scripts/copy-maplibre-worker.mjs ← copies the map worker into /public
-├── .github/
-│   ├── workflows/ci.yml             ← checks on every push
-│   ├── workflows/supabase-keepalive.yml ← twice-weekly DB heartbeat
-│   └── dependabot.yml               ← automatic dependency updates
+├── .github/                         ← CI, Supabase keep-alive, Dependabot
 ├── docs/
 │   ├── PROJECT-GUIDE.md             ← this file
-│   ├── decisions/                   ← why key choices were made (ADRs)
+│   ├── EVALS.md                     ← eval method + results
+│   ├── decisions/                   ← why key choices were made (ADRs 0001–0006)
 │   └── screenshots/
-├── README.md                        ← the public front page of the repo
-├── LEARNING.md                      ← what was learned in each phase
+├── README.md, LEARNING.md, AGENTS.md (notes for AI coding agents, written by Next.js)
 ├── .env.example                     ← empty template of settings (safe to share)
 ├── .env, .env.local                 ← REAL keys: gitignored, never pushed
-├── biome.json, vitest.config.ts, playwright.config.ts, tsconfig.json, next.config.ts
-└── package.json                     ← dependencies + commands
+└── package.json, biome.json, vitest.config.mts, playwright.config.ts, vercel.json …
 ```
 
 ---
 
 ## 8. Quality: tests, checks and automation
 
-| Check                                                        | What it proves                                                                                                        | Command                               |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| **Biome**                                                    | Code has no lint problems and is consistently formatted                                                               | `pnpm lint`                           |
-| **TypeScript**                                               | No type errors                                                                                                        | `pnpm typecheck` (also part of build) |
-| **Vitest: 7 unit tests**                                     | Model chain parsing; fallback when a request fails, when a stream fails before output, and when everything fails      | `pnpm test`                           |
-| **Playwright: 6 browser tests** (3 tests × desktop + mobile) | Landing page links to the planner; the map really renders; **a real AI reply streams in**; login shows Google + email | `pnpm build && pnpm test:e2e`         |
-| **Production build**                                         | The whole app compiles                                                                                                | `pnpm build`                          |
+| Check                                | What it proves                                                                                                                                                                                                                                                                                        | Command                                                                                     |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Biome**                            | Code has no lint problems and is consistently formatted                                                                                                                                                                                                                                               | `pnpm lint`                                                                                 |
+| **TypeScript**                       | No type errors                                                                                                                                                                                                                                                                                        | `pnpm typecheck` (also part of build)                                                       |
+| **Vitest: 22 unit tests**            | AI fallback (request fails, stream fails before output, everything fails); geocoding (Photon → Nominatim fallback, circuit breaker, 80 km distance check, errors never cached, name variants); locating places (OSM → AI estimate → no pin); tool-call repair; the model summary; concurrency limiter | `pnpm test`                                                                                 |
+| **Playwright: 9 browser tests**      | Landing → planner; map renders; a real AI reply streams; **a live AI plan draws ≥4 markers and the day filter works**; guests see "Sign in to save"; `/trips` redirects to sign-in; login shows Google + email (desktop + mobile)                                                                     | `pnpm build && pnpm test:e2e`                                                               |
+| **Database test** (SQL, rolled back) | `save_trip` → `get_trip` round-trips coordinates; another user can't read the trip                                                                                                                                                                                                                    | run by hand via the Supabase API (see [decision 0005](decisions/0005-ai-itinerary-tool.md)) |
+| **promptfoo: 5 AI evals × 7 checks** | The _quality_ of real itineraries: right days, pace, places on the map, times in order, budget, city, speed                                                                                                                                                                                           | `pnpm eval` (uses free AI quota, so run on demand, not in CI)                               |
+| **Production build**                 | The whole app compiles                                                                                                                                                                                                                                                                                | `pnpm build`                                                                                |
 
 **On GitHub (automatic)**
 
 - **CI** (`ci.yml`): on every push and pull request, runs lint → unit tests → build. A green tick means it's healthy.
-- **Supabase keep-alive** (`supabase-keepalive.yml`): Monday and Thursday, calls the database's `heartbeat()` so the free project never pauses. It needs two GitHub _secrets_ (see section 11).
+- **Supabase keep-alive** (`supabase-keepalive.yml`): Monday and Thursday, calls the database's `heartbeat()` so the free project never pauses. Uses only public values, so it needs no secrets.
 - **Dependabot**: weekly pull requests for package updates, monthly for Actions.
 
 ---
@@ -470,24 +575,29 @@ All on **free plans**, no payment methods added, all registered to **leehaoguang
 
 Use this when talking to recruiters or writing your resume.
 
-| Skill                                                                                                | Where it shows up                                                                                 |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **AI engineering**: LLM integration, streaming, prompt design                                        | `/api/chat`, `prompt.ts`, `useChat`                                                               |
-| **AI reliability**: multi-provider fallback, failure modes of free models                            | `models.ts` + tests, [decision 0002](decisions/0002-ai-provider-fallback.md)                      |
-| **LLM observability**: tracing prompts, tokens, latency, model used                                  | Langfuse + OpenTelemetry                                                                          |
-| **Full-stack web**: modern React/Next.js, server components, partial prerendering                    | `src/app`, `src/components`                                                                       |
-| **Database design & security**: relational schema, PostGIS, Row Level Security, triggers             | migration SQL                                                                                     |
-| **Authentication**: OAuth 2.0 (Google), magic links, secure session cookies                          | `auth/*`, `proxy.ts`, Google Cloud setup                                                          |
-| **System design under constraints**: zero-cost architecture, rate limiting, keeping free tiers alive | [decisions 0001](decisions/0001-free-tier-stack.md), [0004](decisions/0004-security-and-quota.md) |
-| **Geospatial / maps**: vector maps, WebGL rendering, Web Workers                                     | `trip-map.tsx`, [decision 0003](decisions/0003-maps-maplibre-openfreemap.md)                      |
-| **Testing**: unit + end-to-end on desktop and mobile, including live AI                              | `models.test.ts`, `e2e/`                                                                          |
-| **DevOps / CI**: GitHub Actions, scheduled jobs, dependency automation                               | `.github/`                                                                                        |
-| **Product & UX**: responsive design, dark mode, accessible components, friendly errors               | UI components                                                                                     |
-| **Engineering communication**: decision records, docs, learning log                                  | `docs/`, `LEARNING.md`                                                                            |
+| Skill                                                                                                                              | Where it shows up                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **AI engineering**: LLM integration, streaming, prompt design                                                                      | `/api/chat`, `prompt.ts`, `useChat`                                                               |
+| **AI agents & tool calling**: structured output, multi-step tool loop, controlling what the model sees, repairing bad tool calls   | `ai/tools.ts`, `ai/repair.ts`, [decision 0005](decisions/0005-ai-itinerary-tool.md)               |
+| **LLM evaluation**: designing evals, finding and fixing real failures (60% → 100%)                                                 | `evals/`, [EVALS.md](EVALS.md)                                                                    |
+| **Integrating unreliable third-party APIs**: fallback chains, circuit breaker, rate-limit queue, caching, usage-policy compliance  | `geo/geocode.ts`, [decision 0006](decisions/0006-geocoding-chain.md)                              |
+| **AI reliability**: multi-provider fallback, failure modes of free models                                                          | `models.ts` + tests, [decision 0002](decisions/0002-ai-provider-fallback.md)                      |
+| **LLM observability**: tracing prompts, tokens, latency, model used                                                                | Langfuse + OpenTelemetry                                                                          |
+| **Full-stack web**: modern React/Next.js, server components, partial prerendering                                                  | `src/app`, `src/components`                                                                       |
+| **Database design & security**: relational schema, PostGIS, Row Level Security, triggers, transactional SQL functions, testing RLS | migration SQL, `save_trip` / `get_trip`                                                           |
+| **Authentication**: OAuth 2.0 (Google), magic links, secure session cookies                                                        | `auth/*`, `proxy.ts`, Google Cloud setup                                                          |
+| **System design under constraints**: zero-cost architecture, rate limiting, keeping free tiers alive                               | [decisions 0001](decisions/0001-free-tier-stack.md), [0004](decisions/0004-security-and-quota.md) |
+| **Geospatial / maps**: vector maps, WebGL, Web Workers, geocoding, GeoJSON layers, distance maths                                  | `trip-map.tsx`, `geo/`, [decision 0003](decisions/0003-maps-maplibre-openfreemap.md)              |
+| **Testing**: unit (with fake network), end-to-end on desktop and mobile including live AI, database security tests                 | `*.test.ts`, `e2e/`                                                                               |
+| **DevOps / CI**: GitHub Actions, scheduled jobs, dependency automation                                                             | `.github/`                                                                                        |
+| **Product & UX**: responsive design, dark mode, accessible components, friendly errors                                             | UI components                                                                                     |
+| **Engineering communication**: decision records, docs, learning log                                                                | `docs/`, `LEARNING.md`                                                                            |
 
 **Resume bullet ideas (after launch, add real numbers from PostHog):**
 
-- _Built and launched a free AI travel-planning web app (Next.js 16, Vercel AI SDK, Supabase) with streaming chat and interactive maps, used by N travellers to plan M trips._
+- _Built and launched a free AI travel-planning web app (Next.js 16, Vercel AI SDK, Supabase) where an LLM agent plans day-by-day itineraries via tool calling and draws them on an interactive map, used by N travellers to plan M trips._
+- _Built an LLM eval suite (promptfoo) that caught budget-currency and trip-length errors; raised pass rate from 60% to 100% through prompt and pipeline fixes._
+- _Verified AI-generated places against OpenStreetMap with a fault-tolerant geocoding chain (fallback provider, circuit breaker, policy-compliant rate limiting, 30-day Redis cache)._
 - _Designed a multi-provider LLM fallback layer that recovers from mid-stream model failures, keeping the assistant available on free-tier models; traced every call with OpenTelemetry/Langfuse._
 - _Secured user data with Postgres Row Level Security and protected a shared AI quota with layered Redis rate limiting._
 
@@ -505,14 +615,17 @@ Or production mode: `pnpm build && pnpm start`.
 
 ### Common changes
 
-| I want to…                | Do this                                                                                |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| Change how the AI talks   | Edit `src/lib/ai/prompt.ts`                                                            |
-| Use different AI models   | Set `AI_MODELS=google:…,openrouter:…` in `.env.local`                                  |
-| Change message limits     | Edit numbers in `src/lib/ratelimit.ts`                                                 |
-| Change brand colours      | Edit `--primary` in `src/app/globals.css`                                              |
-| Change the database       | Add a new SQL file in `supabase/migrations/`, run `pnpm db:push`, then `pnpm db:types` |
-| Check code before pushing | `pnpm lint && pnpm test && pnpm build && pnpm test:e2e`                                |
+| I want to…                                       | Do this                                                                                                                                              |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change how the AI talks / plans                  | Edit `src/lib/ai/prompt.ts`, then run `pnpm eval` to check quality didn't drop                                                                       |
+| Add a field to itineraries (e.g. "booking link") | Add it to `src/lib/itinerary/schema.ts`; the AI form, types and UI pick it up. Add a DB column + update `save_trip`/`get_trip` if it should be saved |
+| Add a new eval case                              | Add a `tests:` entry in `evals/promptfooconfig.yaml`                                                                                                 |
+| See eval results in a web page                   | `pnpm eval:view`                                                                                                                                     |
+| Use different AI models                          | Set `AI_MODELS=google:…,openrouter:…` in `.env.local`                                                                                                |
+| Change message limits                            | Edit numbers in `src/lib/ratelimit.ts`                                                                                                               |
+| Change brand colours                             | Edit `--primary` in `src/app/globals.css`                                                                                                            |
+| Change the database                              | Add a new SQL file in `supabase/migrations/`, run `pnpm db:push`, then `pnpm db:types`                                                               |
+| Check code before pushing                        | `pnpm lint && pnpm test && pnpm build && pnpm test:e2e`                                                                                              |
 
 ### How it's deployed (live)
 
@@ -538,15 +651,21 @@ Or production mode: `pnpm build && pnpm start`.
 
 ## 12. Problems we hit and how they were solved
 
-| Problem                                   | Cause                                                                  | Fix                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------- |
-| AI reply cut off with "An error occurred" | Gemini accepted the request, then said "high demand" mid-stream        | Stream-aware fallback (`startedStream`)            |
-| Dark-mode map was blank                   | MapLibre's background worker couldn't load under the Turbopack bundler | Serve the worker from `/public` + `setWorkerUrl()` |
-| AI text showed raw `**stars**`            | Plain text rendering                                                   | Streamdown markdown renderer                       |
-| End-to-end tests timed out                | Our own rate limiter (8/hour for guests) blocked the test runs         | Test-only `RATE_LIMIT_DISABLED=1`                  |
-| Package install failed                    | Old pnpm (10.4) rejected the generated workspace file                  | Moved its settings into `package.json`             |
-| Free database could pause                 | Supabase pauses idle free projects after ~7 days                       | Twice-weekly heartbeat GitHub Action               |
-| Langfuse "traces" API returned nothing    | Langfuse retired that API in Nov 2026                                  | Use the v2 observations API to verify traces       |
+| Problem                                           | Cause                                                                                 | Fix                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| AI reply cut off with "An error occurred"         | Gemini accepted the request, then said "high demand" mid-stream                       | Stream-aware fallback (`startedStream`)                                        |
+| Only 6 of 10 places got map pins (Phase 1)        | Parallel lookups were rate-limited by Photon, and failures were cached as "not found" | Never cache errors; 2-at-a-time; Nominatim fallback; circuit breaker           |
+| Photon stopped answering this computer entirely   | Too many test requests from one IP                                                    | Fallback chain + cache means the app keeps working; AI estimate as last resort |
+| "I couldn't build that itinerary" flashed in chat | Free model sent a near-miss tool call (missing `title`, key `-destination`)           | `repairToolCall` fixes it; UI hides errors the AI recovered from               |
+| Signed-in users couldn't save anything            | Tables had no grants for the `authenticated` role (RLS doesn't grant access)          | `…_table_grants.sql`, found by the SQL test before any user hit it             |
+| $1,500 budget stored as 1,500 JPY                 | AI copied the number without converting currency                                      | Prompt + schema description; caught by evals                                   |
+| "A weekend" planned as 3 days                     | Ambiguous wording                                                                     | Explicit rule in the prompt; caught by evals                                   |
+| Dark-mode map was blank                           | MapLibre's background worker couldn't load under the Turbopack bundler                | Serve the worker from `/public` + `setWorkerUrl()`                             |
+| AI text showed raw `**stars**`                    | Plain text rendering                                                                  | Streamdown markdown renderer                                                   |
+| End-to-end tests timed out                        | Our own rate limiter (8/hour for guests) blocked the test runs                        | Test-only `RATE_LIMIT_DISABLED=1`                                              |
+| Package install failed                            | Old pnpm (10.4) rejected the generated workspace file                                 | Moved its settings into `package.json`                                         |
+| Free database could pause                         | Supabase pauses idle free projects after ~7 days                                      | Twice-weekly heartbeat GitHub Action                                           |
+| Langfuse "traces" API returned nothing            | Langfuse retired that API in Nov 2026                                                 | Use the v2 observations API to verify traces                                   |
 
 ---
 
@@ -558,6 +677,15 @@ Or production mode: `pnpm build && pnpm start`.
 - **Component**: a reusable piece of UI (a button, the chat panel).
 - **Environment variable**: a setting (often a secret key) given to the app from outside the code.
 - **Fallback**: automatically switching to a backup when the main option fails.
+- **Agent / agent loop**: an AI that can take actions (call tools), look at the results, and decide what to do next.
+- **Circuit breaker**: after a service fails, stop calling it for a while so you don't make things worse.
+- **Eval**: an automated test of an AI's _output quality_ (not the code), scored against checks.
+- **Geocoding**: turning a place name into map coordinates.
+- **GeoJSON**: a standard format for map shapes like points and lines.
+- **RPC (database function)**: a function stored in the database that the app can call in one request.
+- **Schema / structured output**: a strict description of the data shape the AI must return (fields, types, limits).
+- **Server Action**: a server function a button can call directly, without a separate API route.
+- **Tool calling**: letting an AI request that your code run a function (a "tool") with arguments it fills in.
 - **LLM**: Large Language Model, the AI that writes the replies.
 - **Middleware**: code that wraps something to add behaviour (our fallback wraps the AI model).
 - **Migration**: a versioned file that changes the database structure.

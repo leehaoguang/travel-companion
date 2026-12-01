@@ -144,3 +144,33 @@
 .dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
   filter: invert(1);
 }
+
+/* Numbered itinerary stops on the map */
+.trip-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--marker-color);
+  color: #fff;
+  font:
+    600 12px / 1 var(--font-sans),
+    system-ui,
+    sans-serif;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+.trip-marker--approx {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.dark .maplibregl-popup-content {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.dark .maplibregl-popup-tip {
+  border-top-color: var(--card);
+}

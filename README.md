@@ -4,9 +4,9 @@
 
 ### 🌏 Try it live: **[trip-companion-ai.vercel.app](https://trip-companion-ai.vercel.app)**
 
-![Planning a trip: chat on the left, live map on the right](docs/screenshots/plan-light.png)
+![An AI-planned 3-day Kyoto trip: chat on the left, numbered stops and routes on the map, day-by-day list](docs/screenshots/plan-light.png)
 
-> **Status: Phase 0 (foundations) complete and live.** You can sign in, chat with the AI about a trip, and explore the map. Next up, Phase 1: the AI builds a real day-by-day itinerary and draws it on the map.
+> **Status: Phase 1 complete and live.** Ask for a trip (_"3 days in Kyoto, gardens and street food, 40000 JPY"_) and the AI plans it day by day, verifies every place on OpenStreetMap and draws it on the map. Edit it by chatting, sign in to save it. Next up, Phase 2: planning together and budgets.
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
@@ -15,8 +15,8 @@
 | Phase                 | What people get                                                                                               | Status  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
 | 0 · Foundations       | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app                          | ✅ Done |
-| 1 · Plan              | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting | Next    |
-| 2 · Together & budget | Plan with friends in real time, vote on places, scan receipts, split costs                                    | Planned |
+| 1 · Plan              | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting | ✅ Done |
+| 2 · Together & budget | Plan with friends in real time, vote on places, scan receipts, split costs                                    | Next    |
 | 3 · On the trip       | "Hungry, raining, near Shibuya" suggestions; point your camera at a menu to translate it; voice guide         | Planned |
 | 4 · Offline & memory  | Works without data abroad; learns your travel style                                                           | Planned |
 | 5 · After the trip    | Auto travel journal, shareable trip pages, copy other people's itineraries                                    | Planned |
@@ -29,7 +29,8 @@ flowchart LR
   U -->|map tiles| OFM[(OpenFreeMap<br/>OpenStreetMap tiles)]
   N -->|auth + data, Row Level Security| S[(Supabase Postgres + PostGIS)]
   N -->|rate limit| R[(Upstash Redis)]
-  N -->|AI SDK 7 + fallback chain| G[Gemini free tier]
+  N -->|AI SDK 7 + fallback chain + tool calling| G[Gemini free tier]
+  N -->|verify places, cached| GEO[Photon → Nominatim<br/>OpenStreetMap geocoders]
   N -.->|if Gemini is busy| O[OpenRouter free models]
   N -->|OpenTelemetry traces| L[Langfuse]
   U -->|product analytics| P[PostHog]
@@ -38,6 +39,9 @@ flowchart LR
 
 A few decisions worth calling out (full reasoning in [`docs/decisions`](docs/decisions)):
 
+- **The AI plans by calling a tool.** It fills in a strict itinerary schema (Zod) instead of writing prose, so the plan can be drawn, saved and tested. Near-miss tool calls from free models are repaired in code instead of failing.
+- **Every pin is verified.** Places are checked against OpenStreetMap through a fault-tolerant chain (cache → Photon → rate-limited Nominatim → simpler name → the AI's estimate marked "approximate"), with a circuit breaker and an 80 km sanity check.
+- **AI quality is measured.** A promptfoo eval suite scores real itineraries on 7 checks; it caught a currency bug and a trip-length bug and went from 3/5 to 5/5 ([EVALS.md](docs/EVALS.md)).
 - **Never a single point of AI failure.** A custom AI SDK middleware tries Gemini first and falls back to OpenRouter's free models, even when a provider accepts the request and _then_ fails mid-stream ("high demand"). Covered by unit tests.
 - **Free-tier protection.** Per-user, per-guest and global daily rate limits (Upstash sliding windows) so one person can't drain the shared AI quota.
 - **Security in the database, not just the app.** Every table has Postgres Row Level Security; users can only ever read their own trips, whatever the API code does.
@@ -46,15 +50,15 @@ A few decisions worth calling out (full reasoning in [`docs/decisions`](docs/dec
 
 ## Tech
 
-| Area        | Tools                                                                                              |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| App         | Next.js 16 (App Router, Cache Components / Partial Prerendering, `proxy.ts`), React 19, TypeScript |
-| UI          | Tailwind CSS v4, shadcn/ui (Base UI), Streamdown for streaming markdown, next-themes               |
-| Maps        | MapLibre GL JS 6, OpenFreeMap vector tiles (OpenStreetMap data)                                    |
-| AI          | Vercel AI SDK 7, Gemini (free tier), OpenRouter free models, custom fallback middleware            |
-| Data & auth | Supabase (Postgres, PostGIS, Auth with Google + magic link, RLS)                                   |
-| Reliability | Upstash Redis rate limiting, Sentry, Langfuse (OpenTelemetry), PostHog                             |
-| Quality     | Biome (lint + format), Vitest, Playwright (desktop + mobile), GitHub Actions CI, Dependabot        |
+| Area        | Tools                                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| App         | Next.js 16 (App Router, Cache Components / Partial Prerendering, `proxy.ts`), React 19, TypeScript                                                           |
+| UI          | Tailwind CSS v4, shadcn/ui (Base UI), Streamdown for streaming markdown, next-themes                                                                         |
+| Maps        | MapLibre GL JS 6, OpenFreeMap vector tiles, Photon + Nominatim geocoding, GeoJSON routes                                                                     |
+| AI          | Vercel AI SDK 7 (tool calling, structured output, tool-call repair), Gemini (free tier), OpenRouter free models, custom fallback middleware, promptfoo evals |
+| Data & auth | Supabase (Postgres, PostGIS, transactional SQL functions, Auth with Google + magic link, RLS), Next.js Server Actions                                        |
+| Reliability | Upstash Redis rate limiting, Sentry, Langfuse (OpenTelemetry), PostHog                                                                                       |
+| Quality     | Biome (lint + format), Vitest, Playwright (desktop + mobile), GitHub Actions CI, Dependabot                                                                  |
 
 ## Run it locally
 

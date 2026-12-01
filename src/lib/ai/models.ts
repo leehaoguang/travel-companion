@@ -88,7 +88,13 @@ export async function startedStream(result: StreamResult): Promise<StreamResult>
       throw value.error instanceof Error ? value.error : new Error(String(value.error));
     }
     buffered.push(value);
-    if (value.type === "text-delta" || value.type === "tool-call" || value.type === "reasoning-delta") break;
+    if (
+      value.type === "text-delta" ||
+      value.type === "reasoning-delta" ||
+      value.type === "tool-input-start" ||
+      value.type === "tool-call"
+    )
+      break;
   }
   const stream = new ReadableStream<StreamPart>({
     start(controller) {

@@ -56,3 +56,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /supabase/.temp/
+
+# promptfoo raw results (summaries live in docs/EVALS.md)
+/evals/results/

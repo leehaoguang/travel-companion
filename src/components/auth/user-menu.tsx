@@ -16,6 +16,9 @@ export async function UserMenu() {
   const label = user.name ?? user.email ?? "Account";
   return (
     <form action="/auth/signout" method="post" className="flex items-center gap-2">
+      <Link href="/trips" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+        My trips
+      </Link>
       {user.avatarUrl ? (
         // biome-ignore lint/performance/noImgElement: tiny external avatar, no optimisation needed
         <img src={user.avatarUrl} alt="" className="size-7 rounded-full" referrerPolicy="no-referrer" />
