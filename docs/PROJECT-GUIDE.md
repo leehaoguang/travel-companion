@@ -1,0 +1,563 @@
+# Travel Companion: the complete project guide
+
+This guide explains **everything that has been built so far**: what the app does, every tool used and why, how the pieces talk to each other, where each thing lives in the code, and which engineering skills each part shows. You can read it without opening the code.
+
+> **Where things stand:** Phase 0 (foundations) is complete. Phase 1 (real itineraries drawn on the map) is next.
+> Private account details and keys are **not** in this guide or anywhere in git. They're in the local `.env` file, which is gitignored and only on your computer.
+
+---
+
+## Contents
+
+1. [The idea, and what works today](#1-the-idea-and-what-works-today)
+2. [The big picture (stack diagram)](#2-the-big-picture)
+3. [What happens when someone sends a chat message](#3-what-happens-when-someone-sends-a-chat-message)
+4. [What happens when someone signs in](#4-what-happens-when-someone-signs-in)
+5. [Every tool in the stack, in plain words](#5-every-tool-in-the-stack-in-plain-words)
+6. [How each feature was built](#6-how-each-feature-was-built)
+7. [Tour of the code: what every file does](#7-tour-of-the-code)
+8. [Quality: tests, checks and automation](#8-quality-tests-checks-and-automation)
+9. [Outside services and accounts](#9-outside-services-and-accounts)
+10. [Skills this project demonstrates](#10-skills-this-project-demonstrates)
+11. [How to run, change and deploy it](#11-how-to-run-change-and-deploy-it)
+12. [Problems we hit and how they were solved](#12-problems-we-hit-and-how-they-were-solved)
+13. [Glossary](#13-glossary)
+
+---
+
+## 1. The idea, and what works today
+
+**The idea.** An AI travel companion that follows a trip from start to finish: it **plans** the trip with you (and your friends), **guides** you while you travel, and turns the trip into a **memory** afterwards. Everything runs on free tiers and open-source software, so it costs nothing to run.
+
+**The phases**
+
+| Phase                 | What people get                                                                                               | Status  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
+| 0 · Foundations       | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app, plus all the "plumbing" | ✅ Done |
+| 1 · Plan              | The AI builds a real day-by-day itinerary and draws it on the map                                             | Next    |
+| 2 · Together & budget | Plan with friends live, vote on places, scan receipts, split costs                                            | Planned |
+| 3 · On the trip       | Location-aware suggestions, camera menu translation, voice guide                                              | Planned |
+| 4 · Offline & memory  | Works without data abroad; learns your travel style                                                           | Planned |
+| 5 · After the trip    | Auto travel journal, shareable trip pages, copy others' itineraries                                           | Planned |
+
+**What a visitor can do today (Phase 0)**
+
+- Open the **landing page** (`/`), which explains the product.
+- Open the **planner** (`/plan`): chat with the AI on the left, explore a world map on the right. AI answers stream in word by word, with proper formatting (headings, bold, lists).
+- **Sign in** (`/login`) with Google or with a one-time link sent to their email.
+- Switch **light/dark mode**. On a phone, the layout stacks and the site can be **installed** to the home screen like an app.
+
+**What's ready behind the scenes (not visible yet, used from Phase 1)**
+
+- A database with tables for trips, days and places, locked down so each person only sees their own data.
+- Protection against abuse (message limits), automatic backup AI models, error tracking, AI tracing and usage analytics.
+- Automated tests and checks that run on every push to GitHub.
+
+---
+
+## 2. The big picture
+
+```mermaid
+flowchart TB
+  subgraph Browser["User's browser / phone"]
+    UI["Next.js pages (React)<br/>chat panel + map"]
+    ML["MapLibre map renderer"]
+    PH["PostHog snippet<br/>(analytics)"]
+    SEb["Sentry snippet<br/>(errors)"]
+  end
+
+  subgraph Server["Next.js server (Vercel, once deployed)"]
+    PX["proxy.ts<br/>refreshes sign-in cookie"]
+    API["/api/chat<br/>AI endpoint"]
+    AUTH["/auth/callback, /auth/signout"]
+    RL["Rate limiter"]
+    FB["AI model chain<br/>with fallback"]
+    OT["OpenTelemetry<br/>tracing"]
+  end
+
+  subgraph Free["Free external services"]
+    OFM[("OpenFreeMap<br/>map tiles")]
+    SB[("Supabase<br/>Postgres + Auth")]
+    UP[("Upstash Redis<br/>counters")]
+    GEM["Google Gemini<br/>(main AI)"]
+    OR["OpenRouter<br/>(backup AI)"]
+    LF["Langfuse<br/>(AI traces)"]
+    SEN["Sentry"]
+    POS["PostHog"]
+    GG["Google OAuth"]
+  end
+
+  ML -->|vector tiles| OFM
+  UI -->|chat messages| API
+  API --> RL --> UP
+  API --> FB
+  FB -->|1st choice| GEM
+  FB -.->|if busy| OR
+  API --> OT --> LF
+  UI -->|sign in| SB
+  SB --> GG
+  AUTH --> SB
+  PX --> SB
+  PH --> POS
+  SEb --> SEN
+  API -->|server errors| SEN
+```
+
+**How to read it:** the **browser** shows the pages and draws the map. The **Next.js server** does anything that needs a secret key (calling the AI, checking limits). The **external services** each do one job, all on free plans.
+
+**One codebase, two halves.** Next.js lets the same project hold both the web pages (the "frontend") and the server code (the "backend", e.g. `/api/chat`). When deployed to Vercel, the pages are served from a global CDN and the server parts run as small on-demand functions ("serverless").
+
+---
+
+## 3. What happens when someone sends a chat message
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as User (browser)
+  participant C as ChatPanel (React)
+  participant A as /api/chat (server)
+  participant R as Upstash (rate limit)
+  participant M as Model chain
+  participant G as Gemini
+  participant O as OpenRouter
+  participant L as Langfuse
+
+  U->>C: types "3 days in Kyoto…" and presses Enter
+  C->>A: POST all messages so far (useChat hook)
+  A->>A: validate the request (Zod)
+  A->>A: who is this? (Supabase session cookie, if signed in)
+  A->>R: count this message (per user / per guest IP / global)
+  alt over the limit
+    R-->>A: blocked
+    A-->>C: 429 "Sign in to keep chatting…"
+    C-->>U: shows a friendly toast
+  else allowed
+    A->>M: streamText(system prompt + messages)
+    M->>G: ask gemini-3.5-flash-lite
+    alt Gemini busy / fails before any words
+      M->>G: try gemini-3.1-flash-lite
+      M->>O: then OpenRouter free models
+    end
+    M-->>A: stream of words
+    A-->>C: streamed back chunk by chunk
+    C-->>U: text appears live, formatted by Streamdown
+    A->>L: trace: prompt, answer, tokens, time, which model
+  end
+```
+
+Key points:
+
+- **Streaming** means the answer shows up as it's generated, not after 10 seconds of waiting.
+- **The system prompt** (`src/lib/ai/prompt.ts`) gives the AI its personality and rules: friendly, concise, travel-only, never invent prices or opening hours as facts.
+- **Nothing secret reaches the browser.** The AI keys live only on the server.
+
+---
+
+## 4. What happens when someone signs in
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as User
+  participant L as /login page
+  participant S as Supabase Auth
+  participant G as Google
+  participant CB as /auth/callback
+  participant DB as Postgres
+
+  U->>L: clicks "Continue with Google"
+  L->>S: start Google sign-in
+  S->>G: redirect to Google's consent screen
+  G-->>S: user approves → Google sends a code
+  S-->>CB: redirect back with a one-time code
+  CB->>S: exchange code for a session
+  S-->>CB: session (stored in a secure cookie)
+  S->>DB: first time? trigger creates a "profiles" row
+  CB-->>U: redirect to /plan, now signed in
+```
+
+- **Email link** sign-in is the same, except Supabase emails a link instead of going to Google.
+- **`proxy.ts`** runs before each page load and quietly refreshes the session cookie, so people stay signed in.
+- **Google sign-in is in "Testing" mode** for now: only listed test users (you) can use it. Once the app has a public privacy-policy page (after deploy), we publish it so anyone can sign in.
+
+---
+
+## 5. Every tool in the stack, in plain words
+
+### The app itself
+
+| Tool                           | What it is                                                              | Why we use it                                                                                                                         | Where                            |
+| ------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| **Next.js 16**                 | A React framework for building websites with both pages and server code | One project for frontend and backend; fast pages; built-in routing. v16 adds `proxy.ts` and _Cache Components_ (Partial Prerendering) | whole `src/app/`                 |
+| **React 19**                   | The library for building interactive UI out of components               | Industry standard                                                                                                                     | every `.tsx` file                |
+| **TypeScript**                 | JavaScript with types, which catches mistakes before running            | Safer code, better editor help                                                                                                        | everywhere                       |
+| **Tailwind CSS v4**            | Styling with small utility classes (`flex`, `p-4`)                      | Fast to build consistent designs; v4 config lives in CSS                                                                              | `globals.css`, class names       |
+| **shadcn/ui** (on **Base UI**) | Copy-in, editable UI components (buttons, inputs)                       | Good-looking, accessible components we own and can change                                                                             | `src/components/ui/`             |
+| **cn**                         | Merges Tailwind class names correctly                                   | New compiled replacement for clsx + tailwind-merge                                                                                    | `src/lib/utils.ts`               |
+| **next-themes**                | Light/dark mode switching                                               | Follows the device setting, no flash on load                                                                                          | `layout.tsx`, `theme-toggle.tsx` |
+| **lucide-react**               | Icon set                                                                | Clean, consistent icons                                                                                                               | header, buttons                  |
+| **sonner**                     | Pop-up notifications ("toasts")                                         | Friendly error messages                                                                                                               | chat, login                      |
+| **Streamdown**                 | Turns AI markdown into formatted text, built for streaming              | Handles half-finished `**bold**` while the AI is still typing                                                                         | `chat-panel.tsx`                 |
+
+### Maps
+
+| Tool                 | What it is                                         | Why                                                | Where                        |
+| -------------------- | -------------------------------------------------- | -------------------------------------------------- | ---------------------------- |
+| **MapLibre GL JS 6** | Open-source map renderer (draws maps with the GPU) | Free; same power as Mapbox/Google without the bill | `trip-map.tsx`               |
+| **OpenFreeMap**      | Free hosted map tiles from OpenStreetMap data      | No API key, no usage limits                        | style URLs in `trip-map.tsx` |
+
+### AI
+
+| Tool                           | What it is                                                                                        | Why                                                                      | Where                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
+| **Vercel AI SDK 7**            | A TypeScript library to talk to any AI model, stream answers and build chat UIs                   | One API for many providers; `useChat` hook; middleware; telemetry        | `api/chat/route.ts`, `chat-panel.tsx`               |
+| **Google Gemini** (free tier)  | Google's AI models                                                                                | Good quality and free; `gemini-3.5-flash-lite` first                     | `src/lib/ai/models.ts`                              |
+| **OpenRouter** (free models)   | One API that reaches many AI models; `openrouter/free` routes to whatever free model is available | Backup when Gemini is busy. Key has a $0 limit so it can't cost anything | `models.ts`                                         |
+| **Custom fallback middleware** | Our own code that switches model if one fails                                                     | Free models get overloaded often                                         | `models.ts` → `fallbackMiddleware`, `startedStream` |
+
+### Data, sign-in and protection
+
+| Tool                         | What it is                                                   | Why                                                         | Where                                       |
+| ---------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------- |
+| **Supabase**                 | Hosted Postgres database + sign-in + file storage + realtime | Generous free tier, real SQL, built-in auth                 | `src/lib/supabase/`, `supabase/migrations/` |
+| **PostgreSQL + PostGIS**     | The database, plus its geography extension                   | Store places as real coordinates; distance queries later    | migration file                              |
+| **Row Level Security (RLS)** | Database rules saying who can see which rows                 | Security enforced by the database itself, not just app code | migration file                              |
+| **Upstash Redis**            | A hosted, serverless key-value store                         | Fast counters for rate limiting, free tier                  | `src/lib/ratelimit.ts`                      |
+| **Zod**                      | Checks that incoming data has the right shape                | Rejects bad requests early                                  | `api/chat/route.ts`                         |
+
+### Monitoring ("observability")
+
+| Tool                                               | What it shows                                                     | Where                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
+| **Langfuse**                                       | Every AI call: prompt, answer, tokens, time, which model answered | `src/lib/tracing.ts`, `instrumentation.ts`        |
+| **OpenTelemetry** (`@vercel/otel`, `@ai-sdk/otel`) | The open standard used to send those traces                       | `instrumentation.ts`                              |
+| **Sentry**                                         | Crashes and errors, in both browser and server                    | `instrumentation.ts`, `instrumentation-client.ts` |
+| **PostHog**                                        | Visits, sign-ups, usage: the numbers for your resume              | `instrumentation-client.ts`                       |
+
+### Quality and tooling
+
+| Tool               | What it does                                                                | Where                                       |
+| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------- |
+| **pnpm**           | Installs packages (faster, stricter npm)                                    | `package.json`, `pnpm-lock.yaml`            |
+| **Biome 2**        | Linting (finds problems) and formatting (consistent style) in one fast tool | `biome.json`                                |
+| **Vitest**         | Unit tests (small, fast tests of single functions)                          | `src/lib/ai/models.test.ts`                 |
+| **Playwright**     | End-to-end tests: drives a real browser through the app                     | `e2e/smoke.spec.ts`, `playwright.config.ts` |
+| **GitHub Actions** | Runs checks automatically on GitHub                                         | `.github/workflows/`                        |
+| **Dependabot**     | Opens pull requests to keep packages up to date                             | `.github/dependabot.yml`                    |
+| **Supabase CLI**   | Applies database changes and generates types                                | `pnpm db:push`, `pnpm db:types`             |
+
+---
+
+## 6. How each feature was built
+
+### 6.1 Pages and layout
+
+- **Routing by folders:** `src/app/page.tsx` is `/`, `src/app/plan/page.tsx` is `/plan`, `src/app/login/page.tsx` is `/login`. That's how Next.js "App Router" works.
+- **`layout.tsx`** wraps every page: loads fonts, the map's CSS, the theme provider and the toast area.
+- **Partial Prerendering:** pages are mostly pre-built static HTML, so they load instantly. Only the small "who's signed in" part of the header (`UserMenu`) is filled in per-request, inside a `<Suspense>` boundary. The build output marks these pages with ◐.
+- **Responsive design:** on wide screens the planner is two columns (chat | map). On phones it's stacked (chat on top, map below), set with Tailwind grid classes in `plan/page.tsx`.
+- **Installable app (PWA basics):** `manifest.ts` + `icon.svg` let phones "Add to Home Screen" and open it full-screen. (Full offline mode comes in Phase 4.)
+
+### 6.2 The chat
+
+- **Frontend** (`chat-panel.tsx`): the AI SDK's `useChat` hook keeps the list of messages, sends new ones to `/api/chat`, and updates the screen as words stream in. It also handles the suggestion buttons, Enter-to-send, the stop button, auto-scroll and error toasts. AI replies are rendered with Streamdown so markdown looks right.
+- **Backend** (`api/chat/route.ts`), in order:
+  1. Validate the body with Zod (1–40 messages).
+  2. Find the user from the session cookie (if signed in).
+  3. Check rate limits; if over, return HTTP 429 with a human message.
+  4. Call `streamText` with the system prompt, the messages and the model chain (max 1,500 output tokens).
+  5. Stream the answer back. If _every_ model fails, send "Our free AI models are busy right now…" instead of a cryptic error.
+  6. After responding, flush tracing data to Langfuse (`after()`).
+
+### 6.3 Never-down AI: the model chain and fallback
+
+- The chain is a simple list: `google:gemini-3.5-flash-lite, google:gemini-3.1-flash-lite, openrouter:openrouter/free`. It can be changed with the `AI_MODELS` environment variable, no code change needed.
+- `fallbackMiddleware` wraps the first model. If a model **rejects the request** (quota, outage), it tries the next.
+- The tricky case found in testing: Gemini sometimes **accepts the request and then fails** as its first streamed event ("high demand"). `startedStream()` holds back the first chunks until real words arrive. If an error comes first, it moves on to the next model. Once words are flowing it passes everything through untouched, so streaming stays instant.
+- Seven unit tests cover these cases with fake model streams.
+
+### 6.4 The map
+
+- `trip-map.tsx` creates a MapLibre map centred on Singapore at world zoom, with zoom/rotate and "find my location" buttons.
+- Light mode uses OpenFreeMap's **liberty** style; dark mode uses **dark**. The map waits until the theme is known, so it loads one style rather than two.
+- MapLibre does its heavy work in a background **Web Worker**. Our bundler broke the worker's file path, so `scripts/copy-maplibre-worker.mjs` copies the worker into `public/maplibre/` after every install and the app points MapLibre at it.
+
+### 6.5 Sign-in
+
+- Browser side (`login-form.tsx`): Google button → `signInWithOAuth`; email form → `signInWithOtp` (magic link).
+- Server side: `/auth/callback` swaps the one-time code for a session cookie, and `/auth/signout` clears it.
+- `proxy.ts` (Next 16's new name for "middleware") refreshes the cookie on each request.
+- `lib/supabase/server.ts` → `getCurrentUser()` reads the signed-in user safely (verifies the token's signature with `getClaims()`).
+- Every Supabase feature switches **off cleanly** if its keys are missing, so the app also runs with zero setup.
+
+### 6.6 The database
+
+Defined in one SQL file, `supabase/migrations/20261130000000_init.sql`:
+
+```mermaid
+erDiagram
+  auth_users ||--|| profiles : "trigger creates on sign-up"
+  profiles ||--o{ trips : owns
+  trips ||--o{ trip_days : has
+  trip_days ||--o{ places : contains
+  profiles {
+    uuid id PK
+    text display_name
+    text avatar_url
+    text home_currency
+  }
+  trips {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    text destination
+    date start_date
+    date end_date
+    numeric budget_amount
+    jsonb preferences
+  }
+  trip_days {
+    uuid id PK
+    uuid trip_id FK
+    int day_number
+    date date
+    text summary
+  }
+  places {
+    uuid id PK
+    uuid trip_day_id FK
+    int position
+    text name
+    text category
+    geography location
+    time start_time
+    int duration_minutes
+    numeric est_cost
+  }
+```
+
+- **PostGIS `geography`** stores each place as a real point on Earth, with a spatial index for "what's near me" queries later.
+- **Row Level Security** policies: you can read/write a trip only if `owner_id` is you, and days/places only if they belong to your trip. Even a bug in our server code can't show someone else's trip.
+- A **trigger** creates your profile automatically the first time you sign in (name and photo from Google).
+- A tiny **`heartbeat`** table and function let a scheduled job "touch" the database so the free project doesn't pause.
+- `database.types.ts` is **generated** from the live database, so the TypeScript code knows every column's type.
+- These tables are **ready but not used by the UI yet**; Phase 1 saves itineraries into them.
+
+### 6.7 Rate limiting (protecting the free quota)
+
+| Who                   | Limit                             |
+| --------------------- | --------------------------------- |
+| Signed-in user        | 30 messages per hour              |
+| Guest (by IP address) | 8 per hour, then "please sign in" |
+| Everyone together     | 800 per day                       |
+
+Counters live in Upstash Redis using a _sliding window_ algorithm. Without Upstash keys (local dev) limits are off. `RATE_LIMIT_DISABLED=1` is used only by automated tests.
+
+### 6.8 Monitoring
+
+- **`instrumentation.ts`** runs once when the server starts: it sets up OpenTelemetry, connects the AI SDK's telemetry to it, sends AI spans to Langfuse, and starts Sentry for server errors.
+- **`instrumentation-client.ts`** runs once in the browser: it starts PostHog (analytics) and Sentry (browser errors).
+- Each is skipped when its key is missing.
+
+### 6.9 Look and feel
+
+- Brand colour is a travel **teal**, set as CSS variables in `globals.css` (with separate light and dark values) and used by every component.
+- Footer and map show the required OpenStreetMap/OpenFreeMap credits.
+
+---
+
+## 7. Tour of the code
+
+```
+travel-companion/
+├── src/
+│   ├── app/                         ← pages and server routes (Next.js App Router)
+│   │   ├── layout.tsx               ← wraps every page: fonts, theme, toasts, map CSS
+│   │   ├── page.tsx                 ← "/" landing page
+│   │   ├── plan/page.tsx            ← "/plan" chat + map planner
+│   │   ├── login/page.tsx           ← "/login" sign-in page
+│   │   ├── api/chat/route.ts        ← AI endpoint (validate → limit → stream)
+│   │   ├── auth/callback/route.ts   ← finishes Google/email sign-in
+│   │   ├── auth/signout/route.ts    ← signs out
+│   │   ├── manifest.ts, icon.svg    ← "install as app" info and icon
+│   │   └── globals.css              ← Tailwind setup, brand colours, map tweaks
+│   ├── components/
+│   │   ├── chat/chat-panel.tsx      ← the chat UI
+│   │   ├── map/trip-map.tsx         ← the MapLibre map
+│   │   ├── auth/login-form.tsx      ← Google button + email form
+│   │   ├── auth/user-menu.tsx       ← avatar/name + sign out (server component)
+│   │   ├── site-header.tsx, theme-toggle.tsx
+│   │   └── ui/                      ← shadcn/ui building blocks (button, input…)
+│   ├── lib/
+│   │   ├── ai/models.ts             ← model chain + fallback middleware
+│   │   ├── ai/models.test.ts        ← unit tests for the above
+│   │   ├── ai/prompt.ts             ← the AI's instructions (system prompt)
+│   │   ├── supabase/client.ts       ← Supabase in the browser
+│   │   ├── supabase/server.ts       ← Supabase on the server + getCurrentUser()
+│   │   ├── supabase/database.types.ts ← generated DB types
+│   │   ├── ratelimit.ts             ← Upstash limits
+│   │   ├── tracing.ts               ← Langfuse span processor
+│   │   ├── env.ts                   ← "is Supabase configured?" helpers
+│   │   └── utils.ts                 ← cn() class helper
+│   ├── proxy.ts                     ← runs before requests: refresh session
+│   ├── instrumentation.ts           ← server start-up: tracing + Sentry
+│   └── instrumentation-client.ts    ← browser start-up: PostHog + Sentry
+├── supabase/
+│   ├── migrations/…_init.sql        ← the whole database schema + security rules
+│   └── config.jsonc                 ← Supabase CLI settings
+├── e2e/smoke.spec.ts                ← browser tests (Playwright)
+├── scripts/copy-maplibre-worker.mjs ← copies the map worker into /public
+├── .github/
+│   ├── workflows/ci.yml             ← checks on every push
+│   ├── workflows/supabase-keepalive.yml ← twice-weekly DB heartbeat
+│   └── dependabot.yml               ← automatic dependency updates
+├── docs/
+│   ├── PROJECT-GUIDE.md             ← this file
+│   ├── decisions/                   ← why key choices were made (ADRs)
+│   └── screenshots/
+├── README.md                        ← the public front page of the repo
+├── LEARNING.md                      ← what was learned in each phase
+├── .env.example                     ← empty template of settings (safe to share)
+├── .env, .env.local                 ← REAL keys: gitignored, never pushed
+├── biome.json, vitest.config.ts, playwright.config.ts, tsconfig.json, next.config.ts
+└── package.json                     ← dependencies + commands
+```
+
+---
+
+## 8. Quality: tests, checks and automation
+
+| Check                                                        | What it proves                                                                                                        | Command                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| **Biome**                                                    | Code has no lint problems and is consistently formatted                                                               | `pnpm lint`                           |
+| **TypeScript**                                               | No type errors                                                                                                        | `pnpm typecheck` (also part of build) |
+| **Vitest: 7 unit tests**                                     | Model chain parsing; fallback when a request fails, when a stream fails before output, and when everything fails      | `pnpm test`                           |
+| **Playwright: 6 browser tests** (3 tests × desktop + mobile) | Landing page links to the planner; the map really renders; **a real AI reply streams in**; login shows Google + email | `pnpm build && pnpm test:e2e`         |
+| **Production build**                                         | The whole app compiles                                                                                                | `pnpm build`                          |
+
+**On GitHub (automatic)**
+
+- **CI** (`ci.yml`): on every push and pull request, runs lint → unit tests → build. A green tick means it's healthy.
+- **Supabase keep-alive** (`supabase-keepalive.yml`): Monday and Thursday, calls the database's `heartbeat()` so the free project never pauses. It needs two GitHub _secrets_ (see section 11).
+- **Dependabot**: weekly pull requests for package updates, monthly for Actions.
+
+---
+
+## 9. Outside services and accounts
+
+All on **free plans**, no payment methods added, all registered to **leehaoguang@gmail.com**. The exact logins, project IDs and keys are in your private `.env` file (gitignored).
+
+| Service          | Job in this project          | Signed in with        | Region    |
+| ---------------- | ---------------------------- | --------------------- | --------- |
+| Supabase         | Database + sign-in           | GitHub (leehaoguang)  | Singapore |
+| Google Cloud     | "Sign in with Google" client | Google                | —         |
+| Google AI Studio | Gemini API key (main AI)     | Google                | —         |
+| OpenRouter       | Backup AI ($0 credit limit)  | GitHub                | —         |
+| Upstash          | Redis for rate limits        | GitHub                | Singapore |
+| PostHog          | Analytics                    | GitHub                | US        |
+| Sentry           | Error tracking               | GitHub                | US        |
+| Langfuse         | AI tracing                   | GitHub                | EU        |
+| OpenFreeMap      | Map tiles                    | no account needed     | —         |
+| GitHub           | Code + CI                    | leehaoguang           | —         |
+| Vercel           | Hosting                      | _(connect at deploy)_ | —         |
+
+**Which keys are secret?** Anything that lets someone _spend your quota or change data_ is secret and server-only: AI keys, Upstash token, Langfuse secret, Supabase access token, Google client secret. Keys starting with `NEXT_PUBLIC_` (Supabase URL + publishable key, PostHog key, Sentry DSN) are **meant** to be public and are protected by other means (RLS, origin checks).
+
+---
+
+## 10. Skills this project demonstrates
+
+Use this when talking to recruiters or writing your resume.
+
+| Skill                                                                                                | Where it shows up                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **AI engineering**: LLM integration, streaming, prompt design                                        | `/api/chat`, `prompt.ts`, `useChat`                                                               |
+| **AI reliability**: multi-provider fallback, failure modes of free models                            | `models.ts` + tests, [decision 0002](decisions/0002-ai-provider-fallback.md)                      |
+| **LLM observability**: tracing prompts, tokens, latency, model used                                  | Langfuse + OpenTelemetry                                                                          |
+| **Full-stack web**: modern React/Next.js, server components, partial prerendering                    | `src/app`, `src/components`                                                                       |
+| **Database design & security**: relational schema, PostGIS, Row Level Security, triggers             | migration SQL                                                                                     |
+| **Authentication**: OAuth 2.0 (Google), magic links, secure session cookies                          | `auth/*`, `proxy.ts`, Google Cloud setup                                                          |
+| **System design under constraints**: zero-cost architecture, rate limiting, keeping free tiers alive | [decisions 0001](decisions/0001-free-tier-stack.md), [0004](decisions/0004-security-and-quota.md) |
+| **Geospatial / maps**: vector maps, WebGL rendering, Web Workers                                     | `trip-map.tsx`, [decision 0003](decisions/0003-maps-maplibre-openfreemap.md)                      |
+| **Testing**: unit + end-to-end on desktop and mobile, including live AI                              | `models.test.ts`, `e2e/`                                                                          |
+| **DevOps / CI**: GitHub Actions, scheduled jobs, dependency automation                               | `.github/`                                                                                        |
+| **Product & UX**: responsive design, dark mode, accessible components, friendly errors               | UI components                                                                                     |
+| **Engineering communication**: decision records, docs, learning log                                  | `docs/`, `LEARNING.md`                                                                            |
+
+**Resume bullet ideas (after launch, add real numbers from PostHog):**
+
+- _Built and launched a free AI travel-planning web app (Next.js 16, Vercel AI SDK, Supabase) with streaming chat and interactive maps, used by N travellers to plan M trips._
+- _Designed a multi-provider LLM fallback layer that recovers from mid-stream model failures, keeping the assistant available on free-tier models; traced every call with OpenTelemetry/Langfuse._
+- _Secured user data with Postgres Row Level Security and protected a shared AI quota with layered Redis rate limiting._
+
+---
+
+## 11. How to run, change and deploy it
+
+### Run locally
+
+```bash
+pnpm install          # also copies the map worker into public/
+pnpm dev              # http://localhost:3000 with live reload
+```
+Or production mode: `pnpm build && pnpm start`.
+
+### Common changes
+
+| I want to…                | Do this                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| Change how the AI talks   | Edit `src/lib/ai/prompt.ts`                                                            |
+| Use different AI models   | Set `AI_MODELS=google:…,openrouter:…` in `.env.local`                                  |
+| Change message limits     | Edit numbers in `src/lib/ratelimit.ts`                                                 |
+| Change brand colours      | Edit `--primary` in `src/app/globals.css`                                              |
+| Change the database       | Add a new SQL file in `supabase/migrations/`, run `pnpm db:push`, then `pnpm db:types` |
+| Check code before pushing | `pnpm lint && pnpm test && pnpm build && pnpm test:e2e`                                |
+
+### Deploy (next step)
+
+1. Push to GitHub (`leehaoguang/travel-companion`).
+2. In Vercel: **Add New → Project → import the repo**. Framework is detected automatically.
+3. Add the environment variables from `.env.local` (everything except `SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_*`, which the app doesn't need at runtime).
+4. In GitHub → repo **Settings → Secrets and variables → Actions**, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the keep-alive job.
+5. In Supabase Auth, set the **Site URL** to the Vercel URL.
+6. Add a privacy-policy page, then **publish** the Google sign-in app in Google Cloud so anyone can use Google sign-in.
+
+---
+
+## 12. Problems we hit and how they were solved
+
+| Problem                                   | Cause                                                                  | Fix                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------- |
+| AI reply cut off with "An error occurred" | Gemini accepted the request, then said "high demand" mid-stream        | Stream-aware fallback (`startedStream`)            |
+| Dark-mode map was blank                   | MapLibre's background worker couldn't load under the Turbopack bundler | Serve the worker from `/public` + `setWorkerUrl()` |
+| AI text showed raw `**stars**`            | Plain text rendering                                                   | Streamdown markdown renderer                       |
+| End-to-end tests timed out                | Our own rate limiter (8/hour for guests) blocked the test runs         | Test-only `RATE_LIMIT_DISABLED=1`                  |
+| Package install failed                    | Old pnpm (10.4) rejected the generated workspace file                  | Moved its settings into `package.json`             |
+| Free database could pause                 | Supabase pauses idle free projects after ~7 days                       | Twice-weekly heartbeat GitHub Action               |
+| Langfuse "traces" API returned nothing    | Langfuse retired that API in Nov 2026                                  | Use the v2 observations API to verify traces       |
+
+---
+
+## 13. Glossary
+
+- **API / endpoint**: a URL the app's code calls to get or send data (e.g. `/api/chat`).
+- **CI (Continuous Integration)**: automatic checks that run whenever code is pushed.
+- **CDN**: servers around the world that deliver pages quickly.
+- **Component**: a reusable piece of UI (a button, the chat panel).
+- **Environment variable**: a setting (often a secret key) given to the app from outside the code.
+- **Fallback**: automatically switching to a backup when the main option fails.
+- **LLM**: Large Language Model, the AI that writes the replies.
+- **Middleware**: code that wraps something to add behaviour (our fallback wraps the AI model).
+- **Migration**: a versioned file that changes the database structure.
+- **OAuth**: the standard behind "Sign in with Google".
+- **OpenTelemetry**: an open standard for recording what software is doing (traces).
+- **PostGIS**: a Postgres add-on for geographic data.
+- **PWA**: Progressive Web App, a website that can be installed and act like an app.
+- **Rate limiting**: capping how often someone can do something.
+- **RLS (Row Level Security)**: database rules that decide which rows each user can access.
+- **Serverless**: server code that runs on demand, without managing a server.
+- **Streaming**: sending a response piece by piece as it's produced.
+- **System prompt**: hidden instructions that shape how the AI behaves.
+- **Token**: a chunk of text (about ¾ of a word) that AI models read and write; also used for "login token".
+- **Web Worker**: a background thread in the browser for heavy work.

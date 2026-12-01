@@ -6,6 +6,8 @@
 
 > **Status: Phase 0 (foundations) complete.** You can sign in, chat with the AI about a trip, and explore the map. Next up, Phase 1: the AI builds a real day-by-day itinerary and draws it on the map.
 
+📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
+
 ## What it does (and will do)
 
 | Phase                 | What people get                                                                                               | Status  |
