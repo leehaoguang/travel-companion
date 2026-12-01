@@ -14,3 +14,9 @@
 6. Max **2 concurrent** lookups per itinerary.
 
 **Consequences.** Itineraries always render, even with both geocoders down. When Photon is unavailable, cold lookups are slower (≈1 s per uncached place). The cache makes repeat destinations fast. If traffic grows, the next step is a keyed free tier (e.g. Geoapify/LocationIQ) as another link in the chain, or self-hosting Photon.
+
+**Update (1 Dec 2026, after a production timeout).**
+
+- **Time budget:** all lookups for one itinerary share a 20 s budget; unverified places fall back to the AI's estimate (the unfinished lookups still fill the cache). Concurrency raised to 3.
+- **Search near the AI's estimate:** each place is biased toward, and accepted within 30 km of, the AI's own coordinates. The destination-centre check widens automatically for multi-city trips (80th percentile of estimate distances × 1.25, between 80 and 1,500 km). "2 weeks in Japan" went from 2/28 to 40/40 pins.
+- Cache key version bumped to `geo:v4` (results now depend on the estimate's neighbourhood).

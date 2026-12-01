@@ -2,11 +2,12 @@
 
 Short records of why things are the way they are (lightweight ADRs). Newest last.
 
-| #                                         | Decision                                                 | Date       |
-| ----------------------------------------- | -------------------------------------------------------- | ---------- |
-| [0001](0001-free-tier-stack.md)           | Free-tier stack: Next.js + Supabase + Vercel + free AI   | 2026-11-30 |
-| [0002](0002-ai-provider-fallback.md)      | AI provider chain with stream-aware fallback             | 2026-12-01 |
-| [0003](0003-maps-maplibre-openfreemap.md) | Maps: MapLibre + OpenFreeMap, worker served from /public | 2026-12-01 |
-| [0004](0004-security-and-quota.md)        | Row Level Security + layered rate limits                 | 2026-11-30 |
-| [0005](0005-ai-itinerary-tool.md)         | The AI plans by calling a tool with a strict schema      | 2026-12-01 |
-| [0006](0006-geocoding-chain.md)           | Geocoding with a free provider chain                     | 2026-12-01 |
+| #                                                   | Decision                                                                      | Date       |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- | ---------- |
+| [0001](0001-free-tier-stack.md)                     | Free-tier stack: Next.js + Supabase + Vercel + free AI                        | 2026-11-30 |
+| [0002](0002-ai-provider-fallback.md)                | AI provider chain with stream-aware fallback                                  | 2026-12-01 |
+| [0003](0003-maps-maplibre-openfreemap.md)           | Maps: MapLibre + OpenFreeMap, worker served from /public                      | 2026-12-01 |
+| [0004](0004-security-and-quota.md)                  | Row Level Security + layered rate limits                                      | 2026-11-30 |
+| [0005](0005-ai-itinerary-tool.md)                   | The AI plans by calling a tool with a strict schema                           | 2026-12-01 |
+| [0006](0006-geocoding-chain.md)                     | Geocoding with a free provider chain                                          | 2026-12-01 |
+| [0007](0007-collaboration-security-and-realtime.md) | Collaboration: membership in the database, live updates over private channels | 2026-12-01 |

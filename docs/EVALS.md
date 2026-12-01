@@ -45,6 +45,31 @@ Tokyo and Penang's map check now pass. A new failure: _"a weekend"_ became **3 d
 | Singapore day with kids                   | ✅ pass | 9.5s  | 100% verified on OpenStreetMap, 100% shown on the map | no budget given                           |
 | Paris on a tight budget                   | ✅ pass | 14.5s | 100% verified on OpenStreetMap, 100% shown on the map | activities ≈ 7% of the 300 EUR budget     |
 
+### Run 4 (Phase 2, after the production timeout fix): **5 / 6**
+
+A sixth case was added: the real request that timed out in production, _"taipei, 12 may-19may"_ (8 days). All cases now finish in 13–34 s (none near the limit), and every plan has **100% of places shown on the map**.
+
+| Request                     | Result        | Time   | Verified on OpenStreetMap |
+| --------------------------- | ------------- | ------ | ------------------------- |
+| Tokyo, 5 days, $1,500       | ✅            | 26.8 s | 75%                       |
+| Penang weekend with parents | ✅            | 21.6 s | 88%                       |
+| Kyoto, 3 days, ¥40,000      | ✅            | 13.4 s | 75%                       |
+| Singapore day with kids     | ✅            | 15.8 s | 80%                       |
+| Paris on €300               | ✅            | 28.0 s | 73%                       |
+| Taipei, 12–19 May (8 days)  | ❌ on-the-map | 34.0 s | 54% (threshold 60%)       |
+
+**Why Taipei "failed" here but is fine live:** this eval machine is blocked by Photon, so every lookup goes through Nominatim at 1 request/second, and the new 20 s budget runs out on 40+ places (the rest fall back to the AI's estimates, as designed). The same request on the **live site verifies 23/24 places (96%)** in ~25 s. The budget is doing its job, trading a little precision for never timing out.
+
+## Receipt reading (Phase 2): **3 / 3 passed**
+
+`pnpm eval:receipts` sends synthetic receipt photos (`evals/fixtures/`) through the real `readReceipt()` pipeline (Gemini vision + structured output) and checks total, currency, date and merchant. Each receipt hides a trap:
+
+| Receipt           | Trap                                                            | Read as                          | Time  |
+| ----------------- | --------------------------------------------------------------- | -------------------------------- | ----- |
+| Kyoto ramen       | subtotal ¥3,300, total ¥3,630, cash given ¥5,000, change ¥1,370 | **¥3,630**, JPY, 2026-11-28 ✅   | 3.1 s |
+| Singapore seafood | 10% service charge + 9% GST added to the subtotal               | **S$269.54**, SGD, 2026-11-29 ✅ | 2.0 s |
+| Paris café        | bill €43, then a €4 tip; €47 actually paid                      | **€47**, EUR, 2026-11-27 ✅      | 2.2 s |
+
 ## Caveats
 
 - Free models are non-deterministic; a single run is a sample, not a guarantee. Re-run a few times after big changes.

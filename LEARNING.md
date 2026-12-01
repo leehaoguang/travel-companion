@@ -53,10 +53,28 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **"Works locally" isn't "works live".** A stale Vercel build cache shipped old CSS. Now a smoke test checks the deployed site after every deploy.
 - **Show the user less, not more.** The model gets a one-line summary of its own tool result; the UI gets the full data.
 
-## Next to learn (Phase 2)
+## Phase 2 · Planning together (Dec 1, 2026)
 
-- **Realtime collaboration:** Yjs (CRDTs) or Supabase Realtime for planning together; presence ("who's here").
-- **Vision models:** receipt scanning with Gemini's image input + structured output.
-- **Money maths:** currency conversion (Frankfurter API), splitting costs fairly.
-- **LLM-as-judge evals** for subjective quality ("would a local recommend this?").
-- **Routing:** real walking/transit routes between stops (OpenRouteService / Valhalla).
+**New tools & techniques**
+
+- **Multi-tenant Row Level Security:** role-based policies, `SECURITY DEFINER` helper functions to avoid recursive policies, invite tokens, and a reusable SQL security test (owner / friend / stranger, rolled back).
+- **Supabase Realtime:** Postgres changes (with `REPLICA IDENTITY FULL` for deletes), **presence**, and **private channels** secured by RLS on `realtime.messages`.
+- **Optimistic UI** for votes.
+- **AI vision + structured output** (`Output.object`) for receipts, plus **evals with adversarial fixtures** (subtotal vs total vs cash tendered, tips).
+- **Money:** ECB rates via Frankfurter, storing the original and converted amounts, cent-exact splitting, and a greedy minimal-transfer settle-up.
+- **Reading production logs** (`vercel logs`) to diagnose a real user-reported timeout.
+
+**Surprises / lessons**
+
+- **A real user found what tests didn't:** an 8-day trip exceeded the 60 s serverless limit, and a cut-off stream sends no error, so the UI spun forever. Every slow step needs a _time budget_ and a _fallback_, and the UI must notice a stream that just stops.
+- **"Nearby" depends on the trip.** A fixed 80 km check broke multi-city trips; searching near the AI's own estimate fixed it.
+- **Dates are off-by-one traps:** "12–19 May" is 8 days.
+- **Test what you can't sign in to:** a test-only preview route made the shared-trip UI testable without real accounts.
+
+## Next to learn (Phase 3)
+
+- **Geolocation + context-aware suggestions** ("hungry, raining, near me"): browser Geolocation API, Open-Meteo weather, Overpass API for nearby places.
+- **Camera translation:** vision models on menus/signs; on-device OCR (Tesseract.js) as a fallback.
+- **Voice:** Web Speech API; Whisper / Kokoro TTS in the browser via transformers.js (WebGPU).
+- **Routing:** real walking/transit times between stops (OpenRouteService / Valhalla).
+- **LLM-as-judge evals** for subjective quality.
