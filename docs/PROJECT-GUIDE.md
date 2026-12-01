@@ -2,7 +2,7 @@
 
 This guide explains **everything that has been built so far**: what the app does, every tool used and why, how the pieces talk to each other, where each thing lives in the code, and which engineering skills each part shows. You can read it without opening the code.
 
-> **Where things stand:** Phase 0 (foundations) is complete. Phase 1 (real itineraries drawn on the map) is next.
+> **Where things stand:** Phase 0 (foundations) is complete and **live at <https://trip-companion-ai.vercel.app>**. Phase 1 (real itineraries drawn on the map) is next.
 > Private account details and keys are **not** in this guide or anywhere in git. They're in the local `.env` file, which is gitignored and only on your computer.
 
 ---
@@ -179,7 +179,7 @@ sequenceDiagram
 
 - **Email link** sign-in is the same, except Supabase emails a link instead of going to Google.
 - **`proxy.ts`** runs before each page load and quietly refreshes the session cookie, so people stay signed in.
-- **Google sign-in is in "Testing" mode** for now: only listed test users (you) can use it. Once the app has a public privacy-policy page (after deploy), we publish it so anyone can sign in.
+- **Google sign-in is published ("In production")**, so anyone with a Google account can sign in. Google requires a public home page and privacy policy for this; ours are `/` and [`/privacy`](https://trip-companion-ai.vercel.app/privacy). Because the app only asks for basic scopes (name, email, photo) and has no logo, Google doesn't need to review it. _Adding a logo would trigger Google's verification review._
 
 ---
 
@@ -514,14 +514,25 @@ Or production mode: `pnpm build && pnpm start`.
 | Change the database       | Add a new SQL file in `supabase/migrations/`, run `pnpm db:push`, then `pnpm db:types` |
 | Check code before pushing | `pnpm lint && pnpm test && pnpm build && pnpm test:e2e`                                |
 
-### Deploy (next step)
+### How it's deployed (live)
 
-1. Push to GitHub (`leehaoguang/travel-companion`).
-2. In Vercel: **Add New → Project → import the repo**. Framework is detected automatically.
-3. Add the environment variables from `.env.local` (everything except `SUPABASE_ACCESS_TOKEN`, `GOOGLE_OAUTH_*`, which the app doesn't need at runtime).
-4. In GitHub → repo **Settings → Secrets and variables → Actions**, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the keep-alive job.
-5. In Supabase Auth, set the **Site URL** to the Vercel URL.
-6. Add a privacy-policy page, then **publish** the Google sign-in app in Google Cloud so anyone can use Google sign-in.
+| What          | Value                                                                                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live URL      | <https://trip-companion-ai.vercel.app>                                                                                                                                     |
+| Host          | Vercel, Hobby (free) plan, project `travel-companion`                                                                                                                      |
+| Server region | `sin1` Singapore, set in `vercel.json` (same region as the database)                                                                                                       |
+| Deploys       | **Automatic.** Every push to `main` on GitHub builds and goes live in about a minute. Pull requests and other branches get their own _preview_ URL.                        |
+| Settings      | 12 environment variables in Vercel → Project → Settings → Environment Variables. The 4 secret ones are marked _Sensitive_: Vercel will never show them again, even to you. |
+
+**How a change goes live:** edit code → `git push` → GitHub Actions runs the checks (CI) **and** Vercel builds and deploys at the same time → the new version is live at the URL above. If a build fails, Vercel keeps the previous version online.
+
+**Wired to the live URL:**
+
+- **Supabase Auth:** Site URL = live URL; allowed redirects = live URL, Vercel preview URLs, localhost.
+- **Google sign-in:** home page, privacy page and authorized domain = live URL; status _In production_.
+- **Keep-alive:** the GitHub Action calls the database twice a week using only public values, so it needs no GitHub secrets.
+
+**To redeploy without a code change:** Vercel dashboard → `travel-companion` → Deployments → ⋯ → _Redeploy_.
 
 ---
 

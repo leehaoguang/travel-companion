@@ -2,9 +2,11 @@
 
 **An AI that plans your trip with you and your friends, guides you while you travel, and turns it into a memory afterwards.** Free to use, built entirely on free tiers and open source.
 
+### 🌏 Try it live: **[trip-companion-ai.vercel.app](https://trip-companion-ai.vercel.app)**
+
 ![Planning a trip: chat on the left, live map on the right](docs/screenshots/plan-light.png)
 
-> **Status: Phase 0 (foundations) complete.** You can sign in, chat with the AI about a trip, and explore the map. Next up, Phase 1: the AI builds a real day-by-day itinerary and draws it on the map.
+> **Status: Phase 0 (foundations) complete and live.** You can sign in, chat with the AI about a trip, and explore the map. Next up, Phase 1: the AI builds a real day-by-day itinerary and draws it on the map.
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
@@ -23,7 +25,7 @@
 
 ```mermaid
 flowchart LR
-  U[Browser / installable PWA] -->|chat, map| N[Next.js 16 on Vercel]
+  U[Browser / installable PWA] -->|chat, map| N[Next.js 16 on Vercel, Singapore]
   U -->|map tiles| OFM[(OpenFreeMap<br/>OpenStreetMap tiles)]
   N -->|auth + data, Row Level Security| S[(Supabase Postgres + PostGIS)]
   N -->|rate limit| R[(Upstash Redis)]

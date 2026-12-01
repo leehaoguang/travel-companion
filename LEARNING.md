@@ -23,6 +23,14 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - My own rate limiter blocked my end-to-end tests. Proof that it works, and a reason to have an explicit test-only switch.
 - Free Supabase projects pause when idle, so a cron "heartbeat" keeps them alive.
 
+## Going live (Dec 1, 2026)
+
+- **Vercel deploys through the REST API**: created the project, linked the GitHub repo and triggered a production deploy with `curl`, after the CLI choked on a custom SSH remote.
+- **Environment variables, Config vs Sensitive**: sensitive values can never be read back, even in the dashboard.
+- **Regions matter**: pinned functions to Singapore (`vercel.json`) so the server sits next to the database.
+- **Publishing a Google OAuth app**: needs a public home page and privacy policy; basic scopes and no logo means no verification review.
+- **Observability lag**: production traces reach Langfuse 30–60 seconds after the request.
+
 ## Next to learn (Phase 1)
 
 - **AI tool calling + structured output** (Zod schemas) so the model returns an itinerary object, not prose.

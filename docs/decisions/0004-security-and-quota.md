@@ -12,4 +12,4 @@
 
 `RATE_LIMIT_DISABLED=1` exists only for automated tests (set in `playwright.config.ts`).
 
-**Auth.** Google sign-in (our own OAuth client, configured in Supabase) and email magic links. The Google consent screen is in _Testing_ mode until the app has a public privacy-policy URL. After the first Vercel deploy it must be published, or only listed test users can sign in with Google.
+**Auth.** Google sign-in (our own OAuth client, configured in Supabase) and email magic links. The Google consent screen was published ("In production") on 2026-12-01 with the live home page and `/privacy` page. It uses basic scopes only and has no logo, so no Google verification is required.
