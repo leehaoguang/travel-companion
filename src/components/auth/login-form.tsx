@@ -7,8 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
 
+/** Where to land after sign-in: a safe same-site path from ?next=, else the planner. */
 function callbackUrl() {
-  return `${window.location.origin}/auth/callback?next=/plan`;
+  const next = new URLSearchParams(window.location.search).get("next");
+  const safe = next && /^\/(?![/\\])/.test(next) ? next : "/plan";
+  return `${window.location.origin}/auth/callback?next=${encodeURIComponent(safe)}`;
 }
 
 export function LoginForm() {

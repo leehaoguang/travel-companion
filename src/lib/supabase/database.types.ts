@@ -14,6 +14,76 @@ export type Database = {
   }
   public: {
     Tables: {
+      expenses: {
+        Row: {
+          amount: number
+          amount_trip: number
+          category: string
+          created_at: string
+          created_by: string
+          currency: string
+          description: string
+          fx_rate: number
+          id: string
+          paid_by: string
+          spent_on: string
+          split_between: string[]
+          trip_id: string
+        }
+        Insert: {
+          amount: number
+          amount_trip: number
+          category?: string
+          created_at?: string
+          created_by?: string
+          currency: string
+          description: string
+          fx_rate?: number
+          id?: string
+          paid_by: string
+          spent_on?: string
+          split_between: string[]
+          trip_id: string
+        }
+        Update: {
+          amount?: number
+          amount_trip?: number
+          category?: string
+          created_at?: string
+          created_by?: string
+          currency?: string
+          description?: string
+          fx_rate?: number
+          id?: string
+          paid_by?: string
+          spent_on?: string
+          split_between?: string[]
+          trip_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expenses_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_paid_by_fkey"
+            columns: ["paid_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       heartbeat: {
         Row: {
           beat_at: string
@@ -28,6 +98,52 @@ export type Database = {
           id?: number
         }
         Relationships: []
+      }
+      place_votes: {
+        Row: {
+          place_id: string
+          trip_id: string
+          updated_at: string
+          user_id: string
+          value: number
+        }
+        Insert: {
+          place_id: string
+          trip_id: string
+          updated_at?: string
+          user_id?: string
+          value: number
+        }
+        Update: {
+          place_id?: string
+          trip_id?: string
+          updated_at?: string
+          user_id?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "place_votes_place_id_fkey"
+            columns: ["place_id"]
+            isOneToOne: false
+            referencedRelation: "places"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "place_votes_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "place_votes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       places: {
         Row: {
@@ -138,6 +254,84 @@ export type Database = {
           },
         ]
       }
+      trip_invites: {
+        Row: {
+          created_at: string
+          created_by: string
+          expires_at: string
+          revoked: boolean
+          token: string
+          trip_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          revoked?: boolean
+          token?: string
+          trip_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          revoked?: boolean
+          token?: string
+          trip_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_invites_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_invites_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_members: {
+        Row: {
+          joined_at: string
+          role: string
+          trip_id: string
+          user_id: string
+        }
+        Insert: {
+          joined_at?: string
+          role?: string
+          trip_id: string
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          role?: string
+          trip_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_members_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trips: {
         Row: {
           budget_amount: number | null
@@ -193,9 +387,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      all_trip_members: {
+        Args: { p_trip: string; p_users: string[] }
+        Returns: boolean
+      }
       get_trip: { Args: { trip_id: string }; Returns: Json }
       heartbeat: { Args: never; Returns: string }
+      invite_preview: { Args: { p_token: string }; Returns: Json }
+      is_trip_member: { Args: { p_trip: string }; Returns: boolean }
+      is_trip_owner: { Args: { p_trip: string }; Returns: boolean }
+      join_trip: { Args: { p_token: string }; Returns: string }
       save_trip: { Args: { itinerary: Json }; Returns: string }
+      shares_a_trip_with: { Args: { p_user: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

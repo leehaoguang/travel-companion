@@ -17,7 +17,8 @@ import { checkChatLimit } from "@/lib/ratelimit";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { flushTraces } from "@/lib/tracing";
 
-export const maxDuration = 60;
+// Long trips (8+ days) take ~45 s: AI writes the plan, then places are verified (capped at 20 s).
+export const maxDuration = 120;
 
 const Body = z.object({
   messages: z

@@ -89,3 +89,5 @@ tests:
     vars: { request: "One day in Singapore with two kids aged 6 and 9", days: 1, city: Singapore }
   - description: Paris on a tight budget
     vars: { request: "4 days in Paris on a tight budget of 300 euros", days: 4, city: Paris, hasBudget: true }
+  - description: Long trip with dates only (the request that once timed out)
+    vars: { request: "taipei, 12 may-19may", days: 8, city: Taipei }

@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import type { InferUITools, UIDataTypes, UIMessage } from "ai";
-import { ArrowUp, Loader2, MapPinned, Square, TriangleAlert } from "lucide-react";
+import { ArrowUp, Loader2, MapPinned, RotateCcw, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
@@ -30,11 +30,24 @@ type Props = {
 
 export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status, stop } = useChat<ChatMessage>({
+  const { messages, sendMessage, status, stop, regenerate } = useChat<ChatMessage>({
     onError: (e) => toast.error(e.message || "Something went wrong. Please try again."),
   });
   const bottom = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
+
+  // A reply can be cut off (e.g. the server hit its time limit) without any error event. Detect it:
+  // the chat is idle, but the last turn has no answer or a plan that never finished.
+  const last = messages.at(-1);
+  const interrupted =
+    !busy &&
+    !!last &&
+    (last.role === "user" ||
+      (last.role === "assistant" &&
+        last.parts.some(
+          (p) => p.type === "tool-planItinerary" && (p.state === "input-streaming" || p.state === "input-available"),
+        ) &&
+        !last.parts.some((p) => p.type === "text" && p.text.trim())));
   const lastSeen = useRef<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on every new message to keep the latest in view
@@ -142,13 +155,16 @@ export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
                           </p>
                         );
                       }
+                      if (interrupted && m.id === last?.id) return null; // shown as the "cut off" notice below
                       return (
                         <p
                           key={key}
                           className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground"
                         >
                           <Loader2 className="size-4 animate-spin" />
-                          {p.state === "input-streaming" ? "Planning your days…" : "Finding every place on the map…"}
+                          {p.state === "input-streaming"
+                            ? "Planning your days… (longer trips take up to a minute)"
+                            : "Finding every place on the map…"}
                         </p>
                       );
                     }
@@ -158,6 +174,17 @@ export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
               ),
             )}
             {status === "submitted" && <li className="text-sm text-muted-foreground">Thinking…</li>}
+            {interrupted && (
+              <li
+                data-testid="interrupted"
+                className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+              >
+                <span>That reply got cut off before it finished.</span>
+                <Button size="sm" variant="outline" onClick={() => regenerate()}>
+                  <RotateCcw /> Try again
+                </Button>
+              </li>
+            )}
           </ul>
         )}
         <div ref={bottom} />

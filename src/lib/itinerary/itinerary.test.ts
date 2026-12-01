@@ -64,6 +64,17 @@ describe("locateItinerary", () => {
   });
 });
 
+describe("locateItinerary time budget", () => {
+  it("falls back to the AI's estimates instead of waiting past the budget", async () => {
+    const never = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch; // geocoders hang
+    const t = Date.now();
+    const it = await locateItinerary(input, never, { budgetMs: 150 });
+    expect(Date.now() - t).toBeLessThan(1500);
+    expect(it.days[0].places.map((p) => p.coordsSource)).toEqual(["ai", "ai"]);
+    expect(it.stats.located).toBe(0);
+  });
+});
+
 describe("repairItineraryInput", () => {
   it("fixes the mistakes free models actually make", () => {
     const broken = {

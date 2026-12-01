@@ -15,7 +15,7 @@ export default defineConfig({
     command: `pnpm start -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    env: { RATE_LIMIT_DISABLED: "1" },
+    env: { RATE_LIMIT_DISABLED: "1", ENABLE_PREVIEW_ROUTES: "1" },
     timeout: 120_000,
   },
 });

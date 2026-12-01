@@ -1,0 +1,36 @@
+export type Member = { userId: string; role: "owner" | "editor"; name: string; avatarUrl: string | null };
+
+export type Expense = {
+  id: string;
+  description: string;
+  category: string;
+  amount: number;
+  currency: string;
+  amountTrip: number;
+  paidBy: string;
+  splitBetween: string[];
+  spentOn: string;
+  createdBy: string;
+};
+
+export type Vote = { placeId: string; userId: string; value: 1 | -1 };
+
+/** Database row (snake_case) → app shape. Used for the first load and for Realtime events. */
+export function toExpense(r: Record<string, unknown>): Expense {
+  return {
+    id: String(r.id),
+    description: String(r.description),
+    category: String(r.category),
+    amount: Number(r.amount),
+    currency: String(r.currency),
+    amountTrip: Number(r.amount_trip),
+    paidBy: String(r.paid_by),
+    splitBetween: (r.split_between as string[]) ?? [],
+    spentOn: String(r.spent_on),
+    createdBy: String(r.created_by),
+  };
+}
+
+export function toVote(r: Record<string, unknown>): Vote {
+  return { placeId: String(r.place_id), userId: String(r.user_id), value: Number(r.value) === -1 ? -1 : 1 };
+}

@@ -15,7 +15,8 @@
     "db:types": "supabase gen types typescript --remote $SUPABASE_PROJECT_REF --schema public > src/lib/supabase/database.types.ts",
     "postinstall": "node scripts/copy-maplibre-worker.mjs",
     "eval": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.yaml --max-concurrency 1 --no-cache -o evals/results/latest.json",
-    "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo view"
+    "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo view",
+    "eval:receipts": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/receipts.yaml --max-concurrency 1 --no-cache -o evals/results/receipts.json"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",

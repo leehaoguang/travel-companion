@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Receipt-reading evals (Gemini vision → structured expense). Run: pnpm eval:receipts
+# Fixtures are synthetic receipts in evals/fixtures/, each with a trap (subtotal, cash tendered, tips…).
+description: Travel Companion receipt reading
+
+prompts:
+  - "{{image}}"
+
+providers:
+  - id: file://receipt-provider.ts
+    label: receipt reader (Gemini vision)
+
+defaultTest:
+  assert:
+    - type: javascript
+      metric: right-total
+      value: |
+        const r = JSON.parse(output);
+        const ok = Math.abs((r.total ?? 0) - Number(context.vars.total)) < 0.01;
+        return { pass: ok, score: ok ? 1 : 0, reason: `total ${r.total}, expected ${context.vars.total}` };
+    - type: javascript
+      metric: right-currency
+      value: |
+        const r = JSON.parse(output);
+        return { pass: r.currency === context.vars.currency, score: r.currency === context.vars.currency ? 1 : 0, reason: `currency ${r.currency}` };
+    - type: javascript
+      metric: right-date
+      value: |
+        const r = JSON.parse(output);
+        return { pass: r.date === context.vars.date, score: r.date === context.vars.date ? 1 : 0, reason: `date ${r.date}` };
+    - type: javascript
+      metric: merchant
+      value: |
+        const r = JSON.parse(output);
+        const ok = String(r.merchant ?? "").toLowerCase().includes(String(context.vars.merchant).toLowerCase());
+        return { pass: ok, score: ok ? 1 : 0, reason: `merchant "${r.merchant}"` };
+    - type: latency
+      threshold: 15000
+
+tests:
+  - description: Kyoto ramen (trap - subtotal ¥3,300, cash ¥5,000, change ¥1,370)
+    vars: { image: receipt-kyoto-ramen.jpg, total: 3630, currency: JPY, date: "2026-11-28", merchant: ramen }
+  - description: Singapore seafood (trap - service charge + GST on top of subtotal)
+    vars: { image: receipt-singapore-hawker.jpg, total: 269.54, currency: SGD, date: "2026-11-29", merchant: jumbo }
+  - description: Paris café (trap - TTC €43 then a €4 tip; €47 was actually paid)
+    vars: { image: receipt-paris-cafe.jpg, total: 47, currency: EUR, date: "2026-11-27", merchant: flore }

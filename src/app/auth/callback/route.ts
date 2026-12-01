@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const next = url.searchParams.get("next");
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "/plan";
+  const safeNext = next && /^\/(?![/\\])/.test(next) ? next : "/plan";
 
   if (code) {
     const supabase = await createClient();

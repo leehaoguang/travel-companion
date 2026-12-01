@@ -16,9 +16,9 @@ import {
   Ticket,
   Utensils,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { stopKey } from "@/components/map/trip-map";
-import { dayColor, type Itinerary } from "@/lib/itinerary/schema";
+import { dayColor, type Itinerary, type Place } from "@/lib/itinerary/schema";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -52,6 +52,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** buttons such as Save / Delete */
   actions?: ReactNode;
+  /** extra views next to the plan, e.g. Money and People on a shared trip */
+  views?: { id: string; label: string; content: ReactNode }[];
+  /** something to show on the right of each stop, e.g. vote buttons */
+  renderStopExtra?: (place: Place, day: number, index: number) => ReactNode;
+  /** small content under the title, e.g. who's online */
+  headerExtra?: ReactNode;
 };
 
 export function ItineraryPanel({
@@ -63,7 +69,12 @@ export function ItineraryPanel({
   open,
   onOpenChange,
   actions,
+  views,
+  renderStopExtra,
+  headerExtra,
 }: Props) {
+  const [view, setView] = useState("plan");
+  const current = views?.find((v) => v.id === view);
   const days = itinerary.days.filter((d) => activeDay === null || d.day === activeDay);
   const overBudget = itinerary.budgetTotal !== null && itinerary.stats.estTotal > itinerary.budgetTotal;
 
@@ -93,8 +104,30 @@ export function ItineraryPanel({
         </div>
         {open ? <ChevronUp className="mt-1 size-4 shrink-0" /> : <ChevronDown className="mt-1 size-4 shrink-0" />}
       </button>
+      {open && headerExtra && <div className="px-4 pb-2">{headerExtra}</div>}
 
-      {open && (
+      {open && views && (
+        <div className="grid border-t p-1.5" style={{ gridTemplateColumns: `repeat(${views.length + 1}, 1fr)` }}>
+          {[{ id: "plan", label: "Plan" }, ...views].map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setView(v.id)}
+              aria-pressed={view === v.id}
+              className={cn(
+                "rounded-md py-1.5 text-xs font-medium",
+                view === v.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {open && current && <div className="min-h-0 flex-1 overflow-y-auto border-t px-3 py-3">{current.content}</div>}
+
+      {open && !current && (
         <>
           <div className="flex gap-1.5 overflow-x-auto border-y px-3 py-2" role="tablist" aria-label="Days">
             <DayTab active={activeDay === null} onClick={() => onActiveDay(null)}>
@@ -124,13 +157,13 @@ export function ItineraryPanel({
                     const key = stopKey(d.day, i);
                     const Icon = ICONS[p.category] ?? MapPin;
                     return (
-                      <li key={key}>
+                      <li key={key} className="flex items-start gap-1">
                         <button
                           type="button"
                           onClick={() => onFocus(key)}
                           disabled={!p.coords}
                           className={cn(
-                            "flex w-full gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent",
+                            "flex min-w-0 flex-1 gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent",
                             focus === key && "bg-muted",
                           )}
                         >
@@ -157,6 +190,7 @@ export function ItineraryPanel({
                             {p.note && <span className="mt-1 block text-xs">{p.note}</span>}
                           </span>
                         </button>
+                        {renderStopExtra?.(p, d.day, i)}
                       </li>
                     );
                   })}

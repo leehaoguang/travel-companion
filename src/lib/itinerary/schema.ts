@@ -65,6 +65,8 @@ export type ItineraryInput = z.infer<typeof ItineraryInput>;
 const LngLat = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 
 export const Place = PlaceInput.extend({
+  /** database id, present once the trip is saved (used for votes) */
+  id: z.uuid().optional(),
   /** [lng, lat] to draw on the map, or null if we couldn't place it */
   coords: LngLat.nullable(),
   /** "osm" = verified on OpenStreetMap; "ai" = the AI's own estimate (shown as approximate) */

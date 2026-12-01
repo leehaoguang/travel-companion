@@ -34,7 +34,7 @@ async function TripList() {
   const supabase = await createClient();
   const { data: trips } = await supabase
     .from("trips")
-    .select("id, title, destination, created_at, trip_days(count)")
+    .select("id, title, destination, created_at, owner_id, trip_days(count), trip_members(count)")
     .order("created_at", { ascending: false });
 
   if (!trips?.length) {
@@ -48,6 +48,8 @@ async function TripList() {
     <ul className="mt-6 divide-y rounded-xl border">
       {trips.map((t) => {
         const days = (t.trip_days as unknown as { count: number }[])[0]?.count ?? 0;
+        const people = (t.trip_members as unknown as { count: number }[])[0]?.count ?? 1;
+        const shared = t.owner_id !== user.id;
         return (
           <li key={t.id}>
             <Link href={`/trips/${t.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-muted">
@@ -55,6 +57,10 @@ async function TripList() {
                 <span className="block truncate font-medium">{t.title}</span>
                 <span className="block truncate text-xs text-muted-foreground">
                   {t.destination} · {days} {days === 1 ? "day" : "days"}
+                  {people > 1 && ` · ${people} travellers`}
+                  {shared && (
+                    <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-primary">shared with you</span>
+                  )}
                 </span>
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
