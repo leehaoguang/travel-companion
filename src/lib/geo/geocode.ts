@@ -24,7 +24,7 @@ const redis = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_RE
 
 async function cached(key: string, load: () => Promise<GeoHit | null>): Promise<GeoHit | null> {
   if (memory.has(key)) return memory.get(key) ?? null;
-  const rkey = `geo:v4:${key}`; // bump the version when lookup logic changes
+  const rkey = `geo:v6:${key}`; // bump the version when lookup logic changes
   try {
     const hit = await redis?.get<GeoHit | "none">(rkey);
     if (hit !== undefined && hit !== null) {
@@ -77,21 +77,19 @@ let NOMINATIM_GAP_MS = 1100;
 
 type NominatimRow = { lat: string; lon: string; osm_type?: string; osm_id?: number; display_name?: string };
 
-function nominatim(params: Record<string, string>, fetchImpl: Fetch): Promise<GeoHit[]> {
+/**
+ * Any Nominatim request, queued so they start ≥1.1 s apart across the whole server instance
+ * (place search, opening-hours lookup, …), as the usage policy requires.
+ */
+export function nominatimGet<T>(path: "search" | "lookup", params: Record<string, string>, fetchImpl: Fetch = fetch) {
   const run = async () => {
-    const qs = new URLSearchParams({ format: "jsonv2", limit: "3", "accept-language": "en", ...params });
-    const res = await fetchImpl(`https://nominatim.openstreetmap.org/search?${qs}`, {
+    const qs = new URLSearchParams({ format: "jsonv2", "accept-language": "en", ...params });
+    const res = await fetchImpl(`https://nominatim.openstreetmap.org/${path}?${qs}`, {
       headers: { "User-Agent": USER_AGENT },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-    const rows = (await res.json()) as NominatimRow[];
-    return rows.map((r) => ({
-      coords: [Number(r.lon), Number(r.lat)] as LngLat,
-      osmId: r.osm_type && r.osm_id ? `${r.osm_type[0]?.toUpperCase()}${r.osm_id}` : null,
-      label: r.display_name ?? "",
-      source: "nominatim" as const,
-    }));
+    return (await res.json()) as T;
   };
   const result = nominatimQueue.then(run, run);
   // The next request starts ≥1.1 s after this one finishes, success or not.
@@ -99,6 +97,18 @@ function nominatim(params: Record<string, string>, fetchImpl: Fetch): Promise<Ge
   nominatimQueue = result.then(gap, gap);
   return result;
 }
+
+async function nominatim(params: Record<string, string>, fetchImpl: Fetch): Promise<GeoHit[]> {
+  const rows = await nominatimGet<NominatimRow[]>("search", { limit: "3", ...params }, fetchImpl);
+  return rows.map((r) => ({
+    coords: [Number(r.lon), Number(r.lat)] as LngLat,
+    osmId: r.osm_type && r.osm_id ? `${r.osm_type[0]?.toUpperCase()}${r.osm_id}` : null,
+    label: r.display_name ?? "",
+    source: "nominatim" as const,
+  }));
+}
+
+export { USER_AGENT };
 
 // ---------- public API ----------
 
@@ -156,7 +166,7 @@ export function geocodePlace(
   {
     maxKm = 80,
     near = null,
-    nearKm = 30,
+    nearKm = 8,
     fetchImpl = fetch,
   }: { maxKm?: number; near?: LngLat | null; nearKm?: number; fetchImpl?: Fetch } = {},
 ) {
@@ -168,11 +178,21 @@ export function geocodePlace(
   const box: Record<string, string> = anchor
     ? { viewbox: [anchor[0] - 0.5, anchor[1] + 0.5, anchor[0] + 0.5, anchor[1] - 0.5].join(","), bounded: "1" }
     : {};
-  // Accept a result close to the AI's estimate, or close to the destination centre.
+  // With the AI's estimate: accept only results within `nearKm` of it (8 km). A looser rule matched
+  // "Café Marly" (inside the Louvre) to a café in Marly-le-Roi, 17 km away. Without an estimate,
+  // fall back to "within maxKm of the destination centre".
   const ok = (h: GeoHit) =>
-    (!near && !center) ||
-    (near !== null && distanceKm(near, h.coords) <= nearKm) ||
-    (center !== null && distanceKm(center, h.coords) <= maxKm);
+    near !== null
+      ? distanceKm(near, h.coords) <= nearKm
+      : center !== null
+        ? distanceKm(center, h.coords) <= maxKm
+        : true;
+  // Several places can share a name (there's more than one "Café Marly" in Paris): prefer the one
+  // closest to where the AI thinks it is; otherwise keep the search engine's ranking.
+  const best = (hits: GeoHit[]) =>
+    near && hits.length > 1
+      ? [...hits].sort((a, b) => distanceKm(near, a.coords) - distanceKm(near, b.coords))[0]
+      : hits[0];
   const nearKey = near ? `@${near[0].toFixed(1)},${near[1].toFixed(1)}` : "";
   return cached(`place:${name.toLowerCase()}|${destination.toLowerCase()}${nearKey}`, async () => {
     let lastError: unknown = null;
@@ -180,8 +200,8 @@ export function geocodePlace(
     for (const variant of nameVariants(name)) {
       try {
         const hit = await firstHit([
-          async () => (await photon({ q: `${variant}, ${area}`, ...bias }, fetchImpl)).find(ok),
-          async () => (await nominatim({ q: variant, ...box }, fetchImpl)).find(ok),
+          async () => best((await photon({ q: `${variant}, ${area}`, ...bias }, fetchImpl)).filter(ok)),
+          async () => best((await nominatim({ q: variant, ...box }, fetchImpl)).filter(ok)),
         ]);
         anyAnswer = true;
         if (hit) return hit;

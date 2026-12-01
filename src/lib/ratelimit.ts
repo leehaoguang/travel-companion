@@ -32,3 +32,14 @@ export async function checkChatLimit(key: { userId?: string; ip: string }) {
   }
   return { ok: true as const };
 }
+
+// Health checks call several free public APIs (cached), so they get their own, more generous limit.
+const checkLimiter = redis
+  ? new Ratelimit({ redis, prefix: "rl:check", limiter: Ratelimit.slidingWindow(60, "1 h") })
+  : null;
+
+export async function checkHealthLimit(key: string) {
+  if (!checkLimiter) return { ok: true as const };
+  const r = await checkLimiter.limit(key);
+  return r.success ? { ok: true as const } : { ok: false as const, reason: "Too many trip checks. Try again later." };
+}

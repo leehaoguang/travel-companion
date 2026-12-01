@@ -120,3 +120,92 @@ test("a reply cut off mid-plan offers Try again instead of spinning forever", as
   await expect(page.getByTestId("interrupted")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+// ---------------- Phase 3: reality-checked plans ----------------
+
+test("trip check shows problems and 'Fix this day' asks the AI to fix exactly those", async ({ page }) => {
+  const place = (name: string, time: string, lng: number, lat: number) => ({
+    name,
+    category: "culture",
+    time,
+    durationMinutes: 90,
+    estCost: 0,
+    note: "",
+    approxLat: lat,
+    approxLng: lng,
+    coords: [lng, lat],
+    coordsSource: "osm",
+    osmId: null,
+  });
+  const itinerary = {
+    title: "Taipei test",
+    destination: "Taipei, Taiwan",
+    currency: "TWD",
+    budgetTotal: null,
+    startDate: "2027-05-17",
+    countryCode: "TW",
+    tips: [],
+    center: [121.56, 25.03],
+    stats: { places: 2, located: 2, approximate: 0, estTotal: 0 },
+    days: [
+      {
+        day: 1,
+        title: "Museums",
+        places: [
+          place("National Palace Museum", "10:00", 121.548, 25.102),
+          place("Longshan Temple", "12:00", 121.4999, 25.0372),
+        ],
+      },
+    ],
+  };
+  const report = {
+    days: [
+      {
+        day: 1,
+        date: "2027-05-17",
+        weekday: "Monday",
+        holiday: null,
+        weather: { source: "typical", rainChance: 70, tempMin: 22, tempMax: 31 },
+        stops: [
+          { hours: "closed", hoursText: "closed all day", travel: null, lateBy: 0 },
+          {
+            hours: "open",
+            hoursText: "06:00–22:00",
+            travel: { minutes: 25, km: 9.4, mode: "ride", estimated: true },
+            lateBy: 0,
+          },
+        ],
+        issues: [
+          { level: "error", kind: "closed", stopIndex: 0, message: "National Palace Museum is closed on Mondays." },
+        ],
+        ok: false,
+      },
+    ],
+    summary: { days: 1, okDays: 0, errors: 1, warnings: 0, hoursKnown: 2, stops: 2 },
+    notes: [],
+  };
+  await page.route("**/api/check", (r) => r.fulfill({ json: report }));
+  let sentToAi = "";
+  await page.route("**/api/chat", async (r) => {
+    sentToAi = JSON.stringify(r.request().postDataJSON());
+    await r.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+      body: 'data: {"type":"start"}\n\ndata: [DONE]\n\n',
+    });
+  });
+  await page.addInitScript((it) => sessionStorage.setItem("tc:draft-itinerary", JSON.stringify(it)), itinerary);
+  await page.goto("/plan");
+
+  const panel = page.getByTestId("itinerary-panel");
+  await expect(panel.getByTestId("health-summary")).toContainText("Trip check: 0 of 1 day looks good");
+  await expect(panel.getByTestId("day-health-1")).toContainText("Mon 17 May");
+  await expect(panel.getByTestId("day-health-1")).toContainText("rain 70% (typical)");
+  await expect(panel.getByTestId("day-health-1")).toContainText("National Palace Museum is closed on Mondays.");
+  await expect(panel.getByText("~25 min by taxi/transit")).toBeVisible();
+
+  await panel.getByTestId("fix-day-1").click();
+  await expect.poll(() => sentToAi).toContain("Please fix Day 1 (Monday 2027-05-17)");
+  expect(sentToAi).toContain("National Palace Museum is closed on Mondays.");
+  expect(sentToAi).toContain("keep every other day exactly the same");
+});

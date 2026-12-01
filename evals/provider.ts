@@ -2,7 +2,7 @@
 // geocoding as the app) and returns the final itinerary as JSON for the assertions to score.
 import { generateText, isStepCount } from "ai";
 import { chatModel } from "../src/lib/ai/models";
-import { SYSTEM_PROMPT } from "../src/lib/ai/prompt";
+import { systemPrompt } from "../src/lib/ai/prompt";
 import { repairToolCall } from "../src/lib/ai/repair";
 import { tools } from "../src/lib/ai/tools";
 
@@ -16,7 +16,7 @@ export default class TravelCompanionProvider {
     try {
       const result = await generateText({
         model: chatModel(),
-        system: SYSTEM_PROMPT,
+        system: systemPrompt(),
         prompt,
         tools,
         repairToolCall,

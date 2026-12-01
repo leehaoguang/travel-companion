@@ -71,13 +71,28 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **Dates are off-by-one traps:** "12–19 May" is 8 days.
 - **Test what you can't sign in to:** a test-only preview route made the shared-trip UI testable without real accounts.
 
-## Next to learn (Phase 3 · reality-checked plans)
+## Phase 3 · Reality-checked plans (Dec 1, 2026)
 
-The new direction is in [docs/ROADMAP.md](docs/ROADMAP.md): check reality → plan for the group → re-plan live.
+**New tools & techniques**
 
-- **Routing engines:** OpenRouteService / OSRM for real travel times between stops.
-- **Overpass API + the `opening_hours` parser:** is it open at that time on that weekday?
-- **Open-Meteo** (forecast + climate averages) and **Nager.Date** (public holidays).
-- **Constraint checking:** does a day physically fit (visits + travel ≤ available hours)?
-- **Targeted re-planning:** feeding a tool's report back to the agent to fix one day.
-- **Evals:** "% of days that pass the health check" before vs after fixes.
+- **Routing engines (OSRM):** multi-waypoint routes, walking vs driving profiles, and why a "snapped" point or a same-name place can produce absurd times.
+- **OpenStreetMap opening hours:** the `opening_hours` spec and parser (weekdays, breaks, "PH off", "18:00+"); fetching tags for 50 places in one Nominatim lookup.
+- **Open-Meteo** forecast vs climate (3-year same-date averages) and **Nager.Date** holidays, plus knowing where the coverage stops.
+- **Constraint checking** with severities, **time budgets** for every external call, and graceful degradation (tested with every service down).
+- **Agent design:** don't make the model do arithmetic (deterministic reflow); feed tool results back as _facts_ when asking it to fix.
+- **Evals that measure improvement** (before vs after a fix loop), with debug output that explains _why_ a case failed.
+
+**Surprises / lessons**
+
+- **The eval found bugs the tests couldn't:** a café matched 17 km away, day trips costed as taxis, the AI making a closing-time problem worse.
+- **"Tell the model the rule" isn't enough.** Even with the closing time in the prompt it scheduled after closing. Move deterministic work into code.
+- **Free infrastructure varies:** every public Overpass server was unreachable from here, while Nominatim had the same data. Always have a plan B.
+- **Coverage is honest data too:** "hours known for 6 of 15 stops" is more trustworthy than pretending.
+
+## Next to learn (Phase 4 · fair group planning)
+
+- **Preference modelling:** a short taste quiz → weights per traveller.
+- **Multi-objective planning / fairness:** balancing several people's wants; a fairness score.
+- **LLM-as-judge evals** for "is this fair to everyone?".
+- **Versioned itineraries / suggestions** so editors can propose changes without overwriting.
+- **An opening-hours tool the AI can call** while planning (follow-up from Phase 3).

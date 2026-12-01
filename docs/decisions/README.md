@@ -11,3 +11,4 @@ Short records of why things are the way they are (lightweight ADRs). Newest last
 | [0005](0005-ai-itinerary-tool.md)                   | The AI plans by calling a tool with a strict schema                           | 2026-12-01 |
 | [0006](0006-geocoding-chain.md)                     | Geocoding with a free provider chain                                          | 2026-12-01 |
 | [0007](0007-collaboration-security-and-realtime.md) | Collaboration: membership in the database, live updates over private channels | 2026-12-01 |
+| [0008](0008-trip-check-and-reflow.md)               | Reality-check every plan; let code do the timing                              | 2026-12-01 |

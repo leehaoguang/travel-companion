@@ -22,6 +22,8 @@ const input = ItineraryInput.parse({
   destination: "Kyoto, Japan",
   currency: "JPY",
   budgetTotal: 1000,
+  startDate: null,
+  countryCode: null,
   tips: [],
   days: [
     { day: 1, title: "One", places: [place("Known", [135.77, 35.0]), place("Unknown nearby", [135.75, 35.02])] },

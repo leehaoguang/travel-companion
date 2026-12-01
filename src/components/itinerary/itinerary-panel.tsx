@@ -17,8 +17,10 @@ import {
   Utensils,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { DayHealth, HealthSummary, StopHealth, TravelLine } from "@/components/itinerary/health";
 import { stopKey } from "@/components/map/trip-map";
 import { dayColor, type Itinerary, type Place } from "@/lib/itinerary/schema";
+import type { HealthReport } from "@/lib/reality/schema";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -58,6 +60,11 @@ type Props = {
   renderStopExtra?: (place: Place, day: number, index: number) => ReactNode;
   /** small content under the title, e.g. who's online */
   headerExtra?: ReactNode;
+  /** trip health check (opening hours, travel times, weather, holidays) */
+  health?: HealthReport | null;
+  checking?: boolean;
+  /** "Fix this day": ask the AI to re-plan one day using the health check */
+  onFixDay?: (day: number) => void;
 };
 
 export function ItineraryPanel({
@@ -72,6 +79,9 @@ export function ItineraryPanel({
   views,
   renderStopExtra,
   headerExtra,
+  health,
+  checking,
+  onFixDay,
 }: Props) {
   const [view, setView] = useState("plan");
   const current = views?.find((v) => v.id === view);
@@ -146,51 +156,60 @@ export function ItineraryPanel({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            <HealthSummary report={health ?? null} checking={!!checking} />
             {days.map((d) => (
               <div key={d.day} className="mb-4 last:mb-0">
-                <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+                <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
                   <span className="size-2.5 rounded-full" style={{ background: dayColor(d.day) }} aria-hidden />
                   Day {d.day}: {d.title}
                 </h3>
+                <DayHealth
+                  check={health?.days.find((x) => x.day === d.day)}
+                  onFix={onFixDay ? () => onFixDay(d.day) : undefined}
+                />
                 <ol className="space-y-1">
                   {d.places.map((p, i) => {
                     const key = stopKey(d.day, i);
                     const Icon = ICONS[p.category] ?? MapPin;
                     return (
-                      <li key={key} className="flex items-start gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onFocus(key)}
-                          disabled={!p.coords}
-                          className={cn(
-                            "flex min-w-0 flex-1 gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent",
-                            focus === key && "bg-muted",
-                          )}
-                        >
-                          <span
-                            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                            style={{ background: dayColor(d.day) }}
+                      <li key={key}>
+                        <TravelLine stop={health?.days.find((x) => x.day === d.day)?.stops[i]} />
+                        <div className="flex items-start gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onFocus(key)}
+                            disabled={!p.coords}
+                            className={cn(
+                              "flex min-w-0 flex-1 gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent",
+                              focus === key && "bg-muted",
+                            )}
                           >
-                            {i + 1}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline justify-between gap-2">
-                              <span className="font-medium">{p.name}</span>
-                              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p.time}</span>
+                            <span
+                              className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                              style={{ background: dayColor(d.day) }}
+                            >
+                              {i + 1}
                             </span>
-                            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <Icon className="size-3" aria-hidden />
-                              {p.category} · {Math.round(p.durationMinutes / 15) / 4}h ·{" "}
-                              {p.estCost > 0 ? formatMoney(p.estCost, itinerary.currency) : "free"}
-                              {p.coordsSource === "ai" && (
-                                <em className="not-italic text-amber-600"> · approx. location</em>
-                              )}
-                              {!p.coords && <em className="not-italic text-amber-600"> · not on map</em>}
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-baseline justify-between gap-2">
+                                <span className="font-medium">{p.name}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p.time}</span>
+                              </span>
+                              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Icon className="size-3" aria-hidden />
+                                {p.category} · {Math.round(p.durationMinutes / 15) / 4}h ·{" "}
+                                {p.estCost > 0 ? formatMoney(p.estCost, itinerary.currency) : "free"}
+                                {p.coordsSource === "ai" && (
+                                  <em className="not-italic text-amber-600"> · approx. location</em>
+                                )}
+                                {!p.coords && <em className="not-italic text-amber-600"> · not on map</em>}
+                              </span>
+                              {p.note && <span className="mt-1 block text-xs">{p.note}</span>}
+                              <StopHealth stop={health?.days.find((x) => x.day === d.day)?.stops[i]} />
                             </span>
-                            {p.note && <span className="mt-1 block text-xs">{p.note}</span>}
-                          </span>
-                        </button>
-                        {renderStopExtra?.(p, d.day, i)}
+                          </button>
+                          {renderStopExtra?.(p, d.day, i)}
+                        </div>
                       </li>
                     );
                   })}

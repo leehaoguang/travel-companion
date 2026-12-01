@@ -10,7 +10,7 @@
 | ------------------------------------------------------ | --------------------------------------------- |
 | ![Votes on each stop](docs/screenshots/trip-votes.png) | ![Money tab](docs/screenshots/trip-money.png) |
 
-> **Status: Phase 2 complete and live.** Ask for a trip and the AI plans it day by day, verifies every place on OpenStreetMap and draws it on the map. Save it, **invite friends**, **vote on stops together in real time**, **share expenses in any currency** (snap a receipt and the AI fills it in), and see **who owes whom**. Next up, Phase 3: **reality-checked plans**, where every stop is checked for opening hours, travel time, holidays and weather, with one-tap fixes. See the [roadmap](docs/ROADMAP.md) for what makes this different from just asking ChatGPT or Google.
+> **Status: Phase 3 complete and live.** The AI plans your trip day by day on a map, and then **checks it against reality**: real opening hours on those dates, travel time between every stop, public holidays and the weather. Problems are spelled out, and **Fix this day** repairs them. Plan together with friends: live votes, shared expenses, receipt scanning, settle up. Next: **fair group planning** ([roadmap](docs/ROADMAP.md)).
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
@@ -21,8 +21,8 @@
 | 0 · Foundations             | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app                           | ✅ Done |
 | 1 · Plan                    | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting  | ✅ Done |
 | 2 · Together & budget       | Plan with friends in real time, vote on places, scan receipts, split costs                                     | ✅ Done |
-| 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | Next    |
-| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | Planned |
+| 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | ✅ Done |
+| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | Next    |
 | 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | Planned |
 | 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | Planned |
 
@@ -47,6 +47,7 @@ A few decisions worth calling out (full reasoning in [`docs/decisions`](docs/dec
 - **The AI plans by calling a tool.** It fills in a strict itinerary schema (Zod) instead of writing prose, so the plan can be drawn, saved and tested. Near-miss tool calls from free models are repaired in code instead of failing.
 - **Every pin is verified.** Places are checked against OpenStreetMap through a fault-tolerant chain (cache → Photon → rate-limited Nominatim → simpler name → the AI's estimate marked "approximate"), with a circuit breaker and an 80 km sanity check.
 - **AI quality is measured.** A promptfoo eval suite scores real itineraries on 7 checks; it caught a currency bug and a trip-length bug and went from 3/5 to 5/5 ([EVALS.md](docs/EVALS.md)).
+- **Every plan is checked against reality.** Opening hours (OpenStreetMap), travel times (OSRM routing), weather (Open-Meteo) and holidays are checked for each stop; the AI picks places while code computes the timing; "Fix this day" feeds the facts back to the AI. Measured: days passing 67% → 83% after one fix.
 - **Planning together, secured in the database.** Members, invite links, votes and expenses are all protected by Postgres Row Level Security, live updates go over private Realtime channels, and a 14-check SQL test proves a stranger can't see or touch a trip.
 - **Receipts → expenses with AI vision.** A photo becomes a filled-in expense (structured output), checked by evals with deliberately tricky receipts.
 - **Never a single point of AI failure.** A custom AI SDK middleware tries Gemini first and falls back to OpenRouter's free models, even when a provider accepts the request and _then_ fails mid-stream ("high demand"). Covered by unit tests.

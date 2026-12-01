@@ -2,15 +2,17 @@
 
 import { Bookmark, Check, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveTrip } from "@/app/trips/actions";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { ItineraryPanel } from "@/components/itinerary/itinerary-panel";
+import { useHealthCheck } from "@/components/itinerary/use-health-check";
 import { TripMap } from "@/components/map/trip-map";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { hasSupabase } from "@/lib/env";
 import { Itinerary } from "@/lib/itinerary/schema";
+import { fixRequest } from "@/lib/reality/fix";
 import { createClient } from "@/lib/supabase/client";
 
 const DRAFT_KEY = "tc:draft-itinerary";
@@ -25,6 +27,14 @@ export function Planner() {
   const [signedIn, setSignedIn] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
+  const sendRef = useRef<((text: string) => void) | null>(null);
+  const { report: health, checking } = useHealthCheck(itinerary);
+
+  function fixDay(day: number) {
+    const check = health?.days.find((d) => d.day === day);
+    const places = itinerary?.days.find((d) => d.day === day)?.places ?? [];
+    if (check && sendRef.current) sendRef.current(fixRequest(check, places));
+  }
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -95,7 +105,7 @@ export function Planner() {
   return (
     <main className="grid min-h-0 flex-1 grid-rows-[1fr_45%] md:grid-cols-[minmax(340px,420px)_1fr] md:grid-rows-1">
       <section className="min-h-0 border-b md:border-r md:border-b-0" aria-label="Chat">
-        <ChatPanel onItinerary={show} onShowItinerary={show} />
+        <ChatPanel onItinerary={show} onShowItinerary={show} sendRef={sendRef} />
       </section>
       <section className="relative min-h-0" aria-label="Map">
         <TripMap
@@ -122,6 +132,9 @@ export function Planner() {
             open={panelOpen}
             onOpenChange={setPanelOpen}
             actions={actions}
+            health={health}
+            checking={checking}
+            onFixDay={fixDay}
           />
         )}
       </section>

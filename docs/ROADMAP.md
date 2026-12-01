@@ -14,21 +14,23 @@ Phases 0–2 produce a good-looking plan, but a chatbot can produce something si
 
 ## Phases
 
-| Phase | Theme                                | What people get                                                                                                                                               | Status   |
-| ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 0     | Foundations                          | Sign in, chat with an AI planner, interactive map, dark mode, installable app                                                                                 | ✅ Done  |
-| 1     | Plan                                 | Day-by-day itinerary drawn on the map, verified on OpenStreetMap, edit by chatting, save                                                                      | ✅ Done  |
-| 2     | Together & budget                    | Invite friends, live votes, shared expenses in any currency, receipt scanning, settle up                                                                      | ✅ Done  |
-| **3** | **Reality-checked plans** (pillar 1) | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with **one-tap fixes**                                            | **Next** |
-| 4     | Fair group planning (pillar 2)       | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | Planned  |
-| 5     | Live trip companion (pillar 3)       | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | Planned  |
-| 6     | Memory & after the trip              | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | Planned  |
+| Phase | Theme                            | What people get                                                                                                                                               | Status  |
+| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 0     | Foundations                      | Sign in, chat with an AI planner, interactive map, dark mode, installable app                                                                                 | ✅ Done |
+| 1     | Plan                             | Day-by-day itinerary drawn on the map, verified on OpenStreetMap, edit by chatting, save                                                                      | ✅ Done |
+| 2     | Together & budget                | Invite friends, live votes, shared expenses in any currency, receipt scanning, settle up                                                                      | ✅ Done |
+| 3     | Reality-checked plans (pillar 1) | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with **one-tap fixes**                                            | ✅ Done |
+| 4     | Fair group planning (pillar 2)   | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | Planned |
+| 5     | Live trip companion (pillar 3)   | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | Planned |
+| 6     | Memory & after the trip          | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | Planned |
 
 Order matters. Phase 3 improves **every** plan for **every** user, even solo travellers. Phase 4 builds on the members and votes from Phase 2. Phase 5 is much stronger once plans are already checked and fit the group.
 
 ---
 
-## Phase 3 · Reality-checked plans (pillar 1)
+## Phase 3 · Reality-checked plans (pillar 1) ✅ shipped 1 Dec 2026
+
+> **Shipped.** How it works: [PROJECT-GUIDE §6.22–6.24](PROJECT-GUIDE.md); results: [EVALS.md](EVALS.md) (days passing 67% → 83% after one Fix). Built with Nominatim lookup instead of Overpass (unreachable in testing); added **reflow** (code computes times). Follow-up: give the AI an opening-hours tool so its fixes pick places that are open.
 
 **What the user sees.** Every plan gets a health check. Each stop and each day shows ✅ / ⚠ / ❌ with a reason, and broken parts get a **Fix** button that re-plans only that part, keeping what you liked:
 

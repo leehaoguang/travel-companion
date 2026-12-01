@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { toast } from "sonner";
 import { deleteTrip } from "@/app/trips/actions";
 import { ItineraryPanel } from "@/components/itinerary/itinerary-panel";
+import { useHealthCheck } from "@/components/itinerary/use-health-check";
 import { TripMap } from "@/components/map/trip-map";
 import { Button } from "@/components/ui/button";
 import type { Itinerary, Place } from "@/lib/itinerary/schema";
@@ -51,6 +52,7 @@ export function TripView({
   const [votes, setVotes] = useState(initialVotes);
   const [online, setOnline] = useState<Set<string>>(new Set([me]));
   const [deleting, startDelete] = useTransition();
+  const { report: health, checking } = useHealthCheck(itinerary);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -190,6 +192,8 @@ export function TripView({
         }}
         open={open}
         onOpenChange={setOpen}
+        health={health}
+        checking={checking}
         headerExtra={
           <div className="flex items-center gap-2" data-testid="presence">
             <div className="flex -space-x-1.5">

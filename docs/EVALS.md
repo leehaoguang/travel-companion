@@ -70,6 +70,26 @@ A sixth case was added: the real request that timed out in production, _"taipei,
 | Singapore seafood | 10% service charge + 9% GST added to the subtotal               | **S$269.54**, SGD, 2026-11-29 ✅ | 2.0 s |
 | Paris café        | bill €43, then a €4 tip; €47 actually paid                      | **€47**, EUR, 2026-11-27 ✅      | 2.2 s |
 
+## Reality checks (Phase 3): days passing **67% → 83%** after one Fix
+
+`pnpm eval:health` runs plan → trip check → one **Fix** round for every failing day → check again, on trips chosen to hit real-world traps:
+
+| Trip                    | Trap                                                        | Days OK before                                  | After one Fix                                                    |
+| ----------------------- | ----------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
+| Taipei 17–20 May 2027   | Day 1 is a Monday (many museums close)                      | 3/4 (National Taiwan Museum closed Mondays)     | 3/4 (fixed D1; a night market now reached 30 min before opening) |
+| Paris 4–6 May 2027      | Starts on a Tuesday (Louvre closed); 6 May is Ascension Day | 1/3 (Louvre closed; a bistro closing mid-lunch) | 2/3 (swapped in the Orangerie, also closed Tuesdays)             |
+| Kyoto from 21 June 2027 | Rainy season, outdoor gardens                               | 3/3                                             | 3/3                                                              |
+| Tokyo 10–11 Oct 2027    | Day trips to Nikko and Kamakura                             | 1/2 (day ran past 23:30)                        | 2/2                                                              |
+| **Total**               |                                                             | **8/12 = 67%**                                  | **10/12 = 83%**                                                  |
+
+How it got here (each run fixed what the previous one exposed):
+
+1. **First run: 2/4 cases passed.** "Louvre → Café Marly: 53 min by taxi" turned out to be the wrong Café Marly (Marly-le-Roi, 17 km away); Tokyo → Nikko was costed as a 3-hour taxi; "typical" rain was treated as a problem; the Fix request had no facts.
+2. **Fixes:** nearest-candidate matching within 8 km of the AI's estimate; train estimates for long legs; typical rain → tip; Fix request includes hours and travel times.
+3. **Reflow:** the AI kept failing at clock maths (moved Nanzen-ji to 17:45 when told it closes at 17:00), so code now computes start times. "Late arrival" problems: **0** in the final run.
+
+Remaining failure mode: the AI doesn't know which alternatives are open (Louvre → Orangerie, both closed Tuesdays). Next step: an opening-hours tool the AI can call while planning.
+
 ## Caveats
 
 - Free models are non-deterministic; a single run is a sample, not a guarantee. Re-run a few times after big changes.

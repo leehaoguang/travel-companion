@@ -40,6 +40,8 @@ export const DEMO_ITINERARY: Itinerary = {
   destination: "Kyoto, Japan",
   currency: "JPY",
   budgetTotal: 60000,
+  startDate: "2027-05-17",
+  countryCode: "JP",
   tips: ["Get an ICOCA card for buses and trains.", "Temples open early; go before 9am to beat the crowds."],
   center: [135.768, 35.011],
   stats: { places: 6, located: 6, approximate: 0, estTotal: 8100 },

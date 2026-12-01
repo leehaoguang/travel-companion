@@ -26,9 +26,11 @@ type Props = {
   onItinerary?: (itinerary: Itinerary) => void;
   /** Called when the user clicks "Show on map" on an itinerary card. */
   onShowItinerary?: (itinerary: Itinerary) => void;
+  /** Lets the planner send messages too (e.g. "Fix this day"). */
+  sendRef?: React.RefObject<((text: string) => void) | null>;
 };
 
-export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
+export function ChatPanel({ onItinerary, onShowItinerary, sendRef }: Props) {
   const [input, setInput] = useState("");
   const { messages, sendMessage, status, stop, regenerate } = useChat<ChatMessage>({
     onError: (e) => toast.error(e.message || "Something went wrong. Please try again."),
@@ -78,6 +80,7 @@ export function ChatPanel({ onItinerary, onShowItinerary }: Props) {
     sendMessage({ text: t });
     setInput("");
   }
+  if (sendRef) sendRef.current = send;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -255,6 +258,7 @@ function ItineraryCard({ itinerary, onShow }: { itinerary: Itinerary; onShow?: (
           <p className="text-xs text-muted-foreground">
             {itinerary.days.length} {itinerary.days.length === 1 ? "day" : "days"} · {stats.places} places ·{" "}
             {stats.located + stats.approximate} on the map · ≈{formatMoney(stats.estTotal, itinerary.currency)} pp
+            {stats.retimed ? ` · ${stats.retimed} ${stats.retimed === 1 ? "time" : "times"} adjusted for travel` : ""}
           </p>
         </div>
       </div>

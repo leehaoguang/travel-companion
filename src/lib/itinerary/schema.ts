@@ -56,6 +56,17 @@ export const ItineraryInput = z.object({
     .describe(
       "The user's total budget per person CONVERTED into `currency` (e.g. user says $1,500 for Tokyo → about 225000 JPY), or null if none given",
     ),
+  startDate: z.iso
+    .date()
+    .nullable()
+    .describe(
+      "Date of Day 1 as YYYY-MM-DD if the user gave dates or a month (pick the next future occurrence when no year is given), else null",
+    ),
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable()
+    .describe("ISO 3166-1 alpha-2 code of the main country visited, e.g. TW, JP, FR"),
   days: z.array(DayInput).min(1).max(10),
   tips: z.array(z.string().max(200)).max(5).describe("A few practical tips for this trip"),
 });
@@ -84,6 +95,8 @@ export const Itinerary = ItineraryInput.extend({
     located: z.number().int(),
     /** places shown using the AI's approximate coordinates */
     approximate: z.number().int(),
+    /** stops whose start time was moved later to allow real travel time */
+    retimed: z.number().int().optional(),
     estTotal: z.number(),
   }),
 });
@@ -109,4 +122,12 @@ export const dayColor = (day: number) => DAY_COLORS[(day - 1) % DAY_COLORS.lengt
 
 export function estimateTotal(days: { places: { estCost: number }[] }[]) {
   return days.reduce((sum, d) => sum + d.places.reduce((s, p) => s + p.estCost, 0), 0);
+}
+
+/** Calendar date of a given day number, or null if the trip has no start date. */
+export function dayDate(startDate: string | null | undefined, day: number): string | null {
+  if (!startDate) return null;
+  const d = new Date(`${startDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + day - 1);
+  return d.toISOString().slice(0, 10);
 }

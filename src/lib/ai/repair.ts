@@ -25,6 +25,10 @@ export function repairItineraryInput(raw: unknown): unknown {
   if (typeof it.title !== "string" || !it.title.trim()) it.title = destination ? `Trip to ${destination}` : "Your trip";
   if (!Array.isArray(it.tips)) it.tips = [];
   if (it.budgetTotal === undefined) it.budgetTotal = null;
+  if (it.startDate === undefined || (typeof it.startDate === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(it.startDate)))
+    it.startDate = null;
+  if (typeof it.countryCode === "string") it.countryCode = it.countryCode.toUpperCase().slice(0, 2);
+  if (it.countryCode === undefined) it.countryCode = null;
   if (typeof it.currency === "string") it.currency = it.currency.toUpperCase().slice(0, 3);
   it.title = String(it.title).slice(0, 100);
   it.tips = (it.tips as unknown[])

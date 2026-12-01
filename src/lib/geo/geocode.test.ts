@@ -71,6 +71,30 @@ describe("geocodePlace", () => {
     expect(hit?.coords).toEqual(osakaCastle);
   });
 
+  it("when several places share a name, picks the one nearest the AI's estimate", async () => {
+    const wrongCafe: LngLat = [2.39, 48.84]; // another "Café Marly" across Paris (Photon's first result)
+    const louvreCafe: LngLat = [2.3355, 48.8612];
+    const f = fakeFetch({ photon: () => json(photonBody([wrongCafe, louvreCafe])) });
+    const hit = await geocodePlace("Café Marly", "Paris, France", [2.3522, 48.8566], {
+      fetchImpl: f.fetch,
+      near: [2.336, 48.861],
+    });
+    expect(hit?.coords).toEqual(louvreCafe);
+  });
+
+  it("rejects a same-name place far from the AI's estimate (Café Marly in Marly-le-Roi, not the Louvre)", async () => {
+    const marlyLeRoi: LngLat = [2.0955, 48.8713];
+    const f = fakeFetch({
+      photon: () => json(photonBody([marlyLeRoi])),
+      nominatim: () => json(nominatimBody([marlyLeRoi])),
+    });
+    const hit = await geocodePlace("Café Marly", "Paris, France", [2.3522, 48.8566], {
+      fetchImpl: f.fetch,
+      near: [2.3385, 48.8611],
+    });
+    expect(hit).toBeNull(); // → the AI's own estimate is used, marked approximate
+  });
+
   it("rejects results far from the destination", async () => {
     const sydney: LngLat = [151.2, -33.87];
     const f = fakeFetch({ photon: () => json(photonBody([sydney])), nominatim: () => json(nominatimBody([sydney])) });

@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Phase 3 evals: do plans hold up against reality (opening hours, travel time, weather)?
+# Each case: plan → health check → one "Fix" round for failing days → check again.  Run: pnpm eval:health
+description: Travel Companion reality checks (before vs after Fix)
+
+prompts:
+  - "{{request}}"
+
+providers:
+  - id: file://health-provider.ts
+    label: plan + check + fix
+
+defaultTest:
+  assert:
+    - type: javascript
+      metric: real-dates
+      value: |
+        const r = JSON.parse(output);
+        const ok = r.startDate === context.vars.startDate;
+        return { pass: ok, score: ok ? 1 : 0, reason: `startDate ${r.startDate}, expected ${context.vars.startDate}` };
+    - type: javascript
+      metric: days-ok-before-fix
+      value: |
+        const r = JSON.parse(output);
+        const s = r.before.okDays / r.before.days;
+        return { pass: true, score: s, reason: `${r.before.okDays}/${r.before.days} days pass before Fix` + (r.before.issues.length ? `: ${r.before.issues.join(" | ")}` : "") };
+    - type: javascript
+      metric: days-ok-after-fix
+      value: |
+        const r = JSON.parse(output);
+        const s = r.after.okDays / r.after.days;
+        return { pass: s >= 0.75 && r.after.okDays >= r.before.okDays, score: s,
+                 reason: `${r.after.okDays}/${r.after.days} days pass after Fix` + (r.after.issues.length ? `: ${r.after.issues.join(" | ")}` : "") };
+    - type: latency
+      threshold: 120000
+
+tests:
+  - description: Taipei with a Monday (National Palace Museum closes Mondays)
+    vars: { request: "Taipei 17-20 May 2027, museums, temples and night markets", startDate: "2027-05-17" }
+  - description: Paris starting on a Tuesday (Louvre closes Tuesdays)
+    vars: { request: "Paris museums trip, 4-6 May 2027, I want the Louvre and Orsay", startDate: "2027-05-04" }
+  - description: Kyoto in the rainy season (outdoor stops vs rain)
+    vars: { request: "Kyoto 3 days from 21 June 2027, gardens and temples", startDate: "2027-06-21" }
+  - description: Tokyo day trips (long travel between stops)
+    vars:
+      { request: "Tokyo 2 days from 10 Oct 2027 including a day trip to Nikko and Kamakura", startDate: "2027-10-10" }

@@ -10,7 +10,7 @@ import {
 import { after } from "next/server";
 import { z } from "zod";
 import { chatModel } from "@/lib/ai/models";
-import { SYSTEM_PROMPT } from "@/lib/ai/prompt";
+import { systemPrompt } from "@/lib/ai/prompt";
 import { repairToolCall } from "@/lib/ai/repair";
 import { tools } from "@/lib/ai/tools";
 import { checkChatLimit } from "@/lib/ratelimit";
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model: chatModel(),
-    system: SYSTEM_PROMPT,
+    system: systemPrompt(),
     messages: await convertToModelMessages(parsed.data.messages),
     tools,
     // Fix small formatting mistakes in the AI's itinerary instead of failing (see lib/ai/repair.ts).
