@@ -24,7 +24,7 @@ const redis = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_RE
 
 async function cached(key: string, load: () => Promise<GeoHit | null>): Promise<GeoHit | null> {
   if (memory.has(key)) return memory.get(key) ?? null;
-  const rkey = `geo:v3:${key}`; // bump the version when lookup logic changes
+  const rkey = `geo:v4:${key}`; // bump the version when lookup logic changes
   try {
     const hit = await redis?.get<GeoHit | "none">(rkey);
     if (hit !== undefined && hit !== null) {
@@ -101,8 +101,6 @@ function nominatim(params: Record<string, string>, fetchImpl: Fetch): Promise<Ge
 }
 
 // ---------- public API ----------
-const withinKm = (center: LngLat | null, maxKm: number) => (h: GeoHit) =>
-  !center || distanceKm(center, h.coords) <= maxKm;
 
 /** Try each provider in order; an error moves on to the next. Throws only if every provider failed. */
 async function firstHit(attempts: Array<() => Promise<GeoHit | undefined>>): Promise<GeoHit | null> {
@@ -155,15 +153,28 @@ export function geocodePlace(
   name: string,
   destination: string,
   center: LngLat | null,
-  { maxKm = 80, fetchImpl = fetch }: { maxKm?: number; fetchImpl?: Fetch } = {},
+  {
+    maxKm = 80,
+    near = null,
+    nearKm = 30,
+    fetchImpl = fetch,
+  }: { maxKm?: number; near?: LngLat | null; nearKm?: number; fetchImpl?: Fetch } = {},
 ) {
   const area = destination.split(",")[0]?.trim() || destination;
-  const bias: Record<string, string> = center ? { lon: String(center[0]), lat: String(center[1]) } : {};
-  const box: Record<string, string> = center
-    ? { viewbox: [center[0] - 0.6, center[1] + 0.6, center[0] + 0.6, center[1] - 0.6].join(","), bounded: "1" }
+  // Search around the AI's own estimate for this place when we have one (essential for multi-city trips,
+  // where the destination's centre can be hundreds of km away), else around the destination.
+  const anchor = near ?? center;
+  const bias: Record<string, string> = anchor ? { lon: String(anchor[0]), lat: String(anchor[1]) } : {};
+  const box: Record<string, string> = anchor
+    ? { viewbox: [anchor[0] - 0.5, anchor[1] + 0.5, anchor[0] + 0.5, anchor[1] - 0.5].join(","), bounded: "1" }
     : {};
-  const ok = withinKm(center, maxKm);
-  return cached(`place:${name.toLowerCase()}|${destination.toLowerCase()}`, async () => {
+  // Accept a result close to the AI's estimate, or close to the destination centre.
+  const ok = (h: GeoHit) =>
+    (!near && !center) ||
+    (near !== null && distanceKm(near, h.coords) <= nearKm) ||
+    (center !== null && distanceKm(center, h.coords) <= maxKm);
+  const nearKey = near ? `@${near[0].toFixed(1)},${near[1].toFixed(1)}` : "";
+  return cached(`place:${name.toLowerCase()}|${destination.toLowerCase()}${nearKey}`, async () => {
     let lastError: unknown = null;
     let anyAnswer = false;
     for (const variant of nameVariants(name)) {

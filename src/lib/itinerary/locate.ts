@@ -2,7 +2,20 @@ import { distanceKm, type LngLat } from "../geo/distance";
 import { geocodeDestination, geocodePlace, mapLimit } from "../geo/geocode";
 import { estimateTotal, type Itinerary, type ItineraryInput, type Place } from "./schema";
 
-const MAX_KM_FROM_CENTER = 80;
+const CITY_KM = 80;
+const MAX_REGION_KM = 1500;
+
+/**
+ * How far from the destination centre a place may plausibly be. A city trip keeps 80 km; a trip whose
+ * stops are spread out (e.g. "Japan: Tokyo, Kyoto, Osaka") widens to cover them, up to 1,500 km.
+ * Uses the 80th percentile of the AI's own estimates, so one hallucinated far-away place can't widen it.
+ */
+export function plausibleRadiusKm(center: LngLat | null, estimates: LngLat[]): number {
+  if (!center || estimates.length === 0) return CITY_KM;
+  const d = estimates.map((e) => distanceKm(center, e)).sort((a, b) => a - b);
+  const p80 = d[Math.min(d.length - 1, Math.floor(d.length * 0.8))];
+  return Math.min(MAX_REGION_KM, Math.max(CITY_KM, p80 * 1.25));
+}
 /** Total time we'll spend verifying places. Long trips (40+ stops) must still answer well inside the
  * serverless time limit; anything not verified in time falls back to the AI's estimate. */
 export const GEOCODE_BUDGET_MS = 20_000;
@@ -41,10 +54,16 @@ export async function locateItinerary(
   const center = dest?.coords ?? null;
 
   const flat = input.days.flatMap((d) => d.places);
+  const estimate = (p: (typeof flat)[number]): LngLat => [p.approxLng, p.approxLat];
+  const radiusKm = plausibleRadiusKm(center, flat.map(estimate));
   // Public geocoders are shared free services: keep concurrency low, and stop starting lookups
   // once the time budget is spent.
   const hits = await mapLimit(flat, 3, (p) =>
-    within(geocodePlace(p.name, input.destination, center, { fetchImpl }), left(), null),
+    within(
+      geocodePlace(p.name, input.destination, center, { fetchImpl, maxKm: radiusKm, near: estimate(p) }),
+      left(),
+      null,
+    ),
   );
 
   let i = 0;
@@ -54,7 +73,7 @@ export async function locateItinerary(
       const hit = hits[i++];
       if (hit) return { ...p, coords: hit.coords, coordsSource: "osm", osmId: hit.osmId };
       const approx: LngLat = [p.approxLng, p.approxLat];
-      const plausible = center ? distanceKm(center, approx) <= MAX_KM_FROM_CENTER : true;
+      const plausible = center ? distanceKm(center, approx) <= radiusKm : true;
       return { ...p, coords: plausible ? approx : null, coordsSource: plausible ? "ai" : null, osmId: null };
     }),
   }));

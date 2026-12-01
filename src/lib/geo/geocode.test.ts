@@ -61,6 +61,16 @@ describe("geocodePlace", () => {
     expect(f.calls).toEqual(["photon", "nominatim", "nominatim"]); // Photon tried once, then circuit open
   });
 
+  it("accepts a match near the AI's estimate even when far from the destination centre (multi-city)", async () => {
+    const osakaCastle: LngLat = [135.526, 34.687];
+    const f = fakeFetch({ photon: () => json(photonBody([osakaCastle])) });
+    const hit = await geocodePlace("Osaka Castle", "Japan", [138.25, 36.2], {
+      fetchImpl: f.fetch,
+      near: [135.52, 34.69],
+    });
+    expect(hit?.coords).toEqual(osakaCastle);
+  });
+
   it("rejects results far from the destination", async () => {
     const sydney: LngLat = [151.2, -33.87];
     const f = fakeFetch({ photon: () => json(photonBody([sydney])), nominatim: () => json(nominatimBody([sydney])) });

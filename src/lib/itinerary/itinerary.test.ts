@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { repairItineraryInput } from "../ai/repair";
 import { summarizeForModel } from "../ai/tools";
 import { __resetGeoState } from "../geo/geocode";
-import { locateItinerary } from "./locate";
+import { locateItinerary, plausibleRadiusKm } from "./locate";
 import { dayColor, estimateTotal, ItineraryInput } from "./schema";
 
 const place = (name: string, approx: [number, number], extra: Partial<Record<string, unknown>> = {}) => ({
@@ -61,6 +61,44 @@ describe("locateItinerary", () => {
     expect(s).toContain("Hallucinated far away (day 2)");
     expect(s).toContain("budget 1000 JPY");
     expect(s.length).toBeLessThan(600);
+  });
+});
+
+describe("plausibleRadiusKm", () => {
+  const JAPAN_CENTER: [number, number] = [138.25, 36.2];
+  it("stays at city size for a city trip", () => {
+    expect(
+      plausibleRadiusKm(
+        [135.768, 35.011],
+        [
+          [135.77, 35.0],
+          [135.73, 35.04],
+          [135.67, 35.02],
+        ],
+      ),
+    ).toBe(80);
+  });
+  it("widens for a multi-city trip (Tokyo, Kyoto, Osaka from Japan's centre)", () => {
+    const r = plausibleRadiusKm(JAPAN_CENTER, [
+      [139.77, 35.68],
+      [139.8, 35.71],
+      [135.77, 35.0],
+      [135.5, 34.69],
+      [135.73, 35.04],
+    ]);
+    expect(r).toBeGreaterThan(300);
+    expect(r).toBeLessThanOrEqual(1500);
+  });
+  it("one hallucinated far-away place can't widen a city trip", () => {
+    const pts: [number, number][] = [
+      [135.77, 35.0],
+      [135.73, 35.04],
+      [135.67, 35.02],
+      [135.76, 34.97],
+      [135.78, 35.01],
+      [-74.0, 40.7],
+    ];
+    expect(plausibleRadiusKm([135.768, 35.011], pts)).toBe(80);
   });
 });
 
