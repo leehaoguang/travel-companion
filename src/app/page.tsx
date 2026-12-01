@@ -53,7 +53,10 @@ export default function Home() {
         </section>
       </main>
       <footer className="border-t px-6 py-6 text-center text-xs text-muted-foreground">
-        Map data © OpenStreetMap contributors · Tiles by OpenFreeMap
+        Map data © OpenStreetMap contributors · Tiles by OpenFreeMap ·{" "}
+        <Link href="/privacy" className="underline">
+          Privacy
+        </Link>
       </footer>
     </>
   );

@@ -2,10 +2,17 @@ name: Supabase keep-alive
 
 # Free Supabase projects pause after ~7 days without database activity.
 # This runs a real (tiny) write twice a week via the public heartbeat() RPC.
+#
+# The URL and publishable key below are PUBLIC by design: they ship in every visitor's browser,
+# and Row Level Security protects the data. heartbeat() can only update one timestamp row.
 on:
   schedule:
     - cron: "17 3 * * 1,4"
   workflow_dispatch:
+
+env:
+  SUPABASE_URL: https://bowpupysowyscxbvphoi.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_YUZMlWBIT4qn6QEGm52TNA_fP0ulVDv
 
 jobs:
   ping:
@@ -13,9 +20,6 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Call heartbeat()
-        env:
-          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           curl -fsS -X POST "$SUPABASE_URL/rest/v1/rpc/heartbeat" \
-            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d '{}'
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" -d '{}'
