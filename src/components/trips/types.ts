@@ -64,3 +64,17 @@ export function toProposal(r: Record<string, unknown>): Proposal | null {
     createdAt: String(r.created_at),
   };
 }
+
+/** Database row (with joined profile) → Member. Shared by the server page and the browser (Realtime reloads). */
+export function toMember(r: {
+  user_id: string;
+  role: string;
+  profiles: { display_name: string | null; avatar_url: string | null } | null;
+}): Member {
+  return {
+    userId: r.user_id,
+    role: r.role === "owner" ? "owner" : "editor",
+    name: r.profiles?.display_name || "Traveller",
+    avatarUrl: r.profiles?.avatar_url ?? null,
+  };
+}

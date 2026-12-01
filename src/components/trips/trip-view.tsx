@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { ExpensesView } from "./expenses-view";
 import { GroupView } from "./group-view";
 import { Avatar, PeopleView } from "./people-view";
-import { type Expense, type Member, type Proposal, toExpense, toProposal, toVote, type Vote } from "./types";
+import { type Expense, type Member, type Proposal, toExpense, toMember, toProposal, toVote, type Vote } from "./types";
 
 type Props = {
   id: string;
@@ -414,17 +414,4 @@ export function TripView({
       />
     </div>
   );
-}
-
-export function toMember(r: {
-  user_id: string;
-  role: string;
-  profiles: { display_name: string | null; avatar_url: string | null } | null;
-}): Member {
-  return {
-    userId: r.user_id,
-    role: r.role === "owner" ? "owner" : "editor",
-    name: r.profiles?.display_name || "Traveller",
-    avatarUrl: r.profiles?.avatar_url ?? null,
-  };
 }
