@@ -2,7 +2,7 @@
 
 This guide explains **everything that has been built so far**: what the app does, every tool used and why, how the pieces talk to each other, where each thing lives in the code, and which engineering skills each part shows. You can read it without opening the code.
 
-> **Where things stand:** Phases 0 (foundations), 1 (AI trip planning on the map) and **2 (planning together: invites, live votes, shared expenses, receipt scanning)** are complete and **live at <https://trip-companion-ai.vercel.app>**. Phase 3 (on-the-trip companion) is next.
+> **Where things stand:** Phases 0 (foundations), 1 (AI trip planning on the map) and **2 (planning together: invites, live votes, shared expenses, receipt scanning)** are complete and **live at <https://trip-companion-ai.vercel.app>**. Next is **Phase 3: reality-checked plans**. The [roadmap](ROADMAP.md) explains the plan to make this more useful than a chat answer: check reality, plan for the whole group, and fix the plan when things change.
 > Private account details and keys are **not** in this guide or anywhere in git. They're in the local `.env` file, which is gitignored and only on your computer.
 
 ---
@@ -31,14 +31,15 @@ This guide explains **everything that has been built so far**: what the app does
 
 **The phases**
 
-| Phase                 | What people get                                                                                               | Status  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
-| 0 · Foundations       | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app, plus all the "plumbing" | ✅ Done |
-| 1 · Plan              | The AI builds a real day-by-day itinerary and draws it on the map; edit it by chatting; save it               | ✅ Done |
-| 2 · Together & budget | Invite friends, vote on places live, shared expenses in any currency, receipt scanning, settle up             | ✅ Done |
-| 3 · On the trip       | Location-aware suggestions, camera menu translation, voice guide                                              | Next    |
-| 4 · Offline & memory  | Works without data abroad; learns your travel style                                                           | Planned |
-| 5 · After the trip    | Auto travel journal, shareable trip pages, copy others' itineraries                                           | Planned |
+| Phase                       | What people get                                                                                                | Status  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
+| 0 · Foundations             | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app, plus all the "plumbing"  | ✅ Done |
+| 1 · Plan                    | The AI builds a real day-by-day itinerary and draws it on the map; edit it by chatting; save it                | ✅ Done |
+| 2 · Together & budget       | Invite friends, vote on places live, shared expenses in any currency, receipt scanning, settle up              | ✅ Done |
+| 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | Next    |
+| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | Planned |
+| 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | Planned |
+| 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | Planned |
 
 **What a visitor can do today**
 
@@ -631,6 +632,7 @@ travel-companion/
 ├── docs/
 │   ├── PROJECT-GUIDE.md             ← this file
 │   ├── EVALS.md                     ← eval method + results
+│   ├── ROADMAP.md                   ← phases 3–6 and what makes this better than a chat answer
 │   ├── decisions/                   ← why key choices were made (ADRs 0001–0006)
 │   └── screenshots/
 ├── README.md, LEARNING.md, AGENTS.md (notes for AI coding agents, written by Next.js)

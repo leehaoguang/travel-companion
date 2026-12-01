@@ -10,20 +10,21 @@
 | ------------------------------------------------------ | --------------------------------------------- |
 | ![Votes on each stop](docs/screenshots/trip-votes.png) | ![Money tab](docs/screenshots/trip-money.png) |
 
-> **Status: Phase 2 complete and live.** Ask for a trip and the AI plans it day by day, verifies every place on OpenStreetMap and draws it on the map. Save it, **invite friends**, **vote on stops together in real time**, **share expenses in any currency** (snap a receipt and the AI fills it in), and see **who owes whom**. Next up, Phase 3: the on-the-trip companion.
+> **Status: Phase 2 complete and live.** Ask for a trip and the AI plans it day by day, verifies every place on OpenStreetMap and draws it on the map. Save it, **invite friends**, **vote on stops together in real time**, **share expenses in any currency** (snap a receipt and the AI fills it in), and see **who owes whom**. Next up, Phase 3: **reality-checked plans**, where every stop is checked for opening hours, travel time, holidays and weather, with one-tap fixes. See the [roadmap](docs/ROADMAP.md) for what makes this different from just asking ChatGPT or Google.
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
 ## What it does (and will do)
 
-| Phase                 | What people get                                                                                               | Status  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
-| 0 · Foundations       | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app                          | ✅ Done |
-| 1 · Plan              | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting | ✅ Done |
-| 2 · Together & budget | Plan with friends in real time, vote on places, scan receipts, split costs                                    | ✅ Done |
-| 3 · On the trip       | "Hungry, raining, near Shibuya" suggestions; point your camera at a menu to translate it; voice guide         | Next    |
-| 4 · Offline & memory  | Works without data abroad; learns your travel style                                                           | Planned |
-| 5 · After the trip    | Auto travel journal, shareable trip pages, copy other people's itineraries                                    | Planned |
+| Phase                       | What people get                                                                                                | Status  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
+| 0 · Foundations             | Sign in, chat with an AI travel planner, interactive map, dark mode, installable app                           | ✅ Done |
+| 1 · Plan                    | "5 days in Tokyo, $1,500, food and quiet places" → a day-by-day itinerary on the map you can edit by chatting  | ✅ Done |
+| 2 · Together & budget       | Plan with friends in real time, vote on places, scan receipts, split costs                                     | ✅ Done |
+| 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | Next    |
+| 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | Planned |
+| 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | Planned |
+| 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | Planned |
 
 ## How it works
 

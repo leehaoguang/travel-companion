@@ -71,10 +71,13 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **Dates are off-by-one traps:** "12–19 May" is 8 days.
 - **Test what you can't sign in to:** a test-only preview route made the shared-trip UI testable without real accounts.
 
-## Next to learn (Phase 3)
+## Next to learn (Phase 3 · reality-checked plans)
 
-- **Geolocation + context-aware suggestions** ("hungry, raining, near me"): browser Geolocation API, Open-Meteo weather, Overpass API for nearby places.
-- **Camera translation:** vision models on menus/signs; on-device OCR (Tesseract.js) as a fallback.
-- **Voice:** Web Speech API; Whisper / Kokoro TTS in the browser via transformers.js (WebGPU).
-- **Routing:** real walking/transit times between stops (OpenRouteService / Valhalla).
-- **LLM-as-judge evals** for subjective quality.
+The new direction is in [docs/ROADMAP.md](docs/ROADMAP.md): check reality → plan for the group → re-plan live.
+
+- **Routing engines:** OpenRouteService / OSRM for real travel times between stops.
+- **Overpass API + the `opening_hours` parser:** is it open at that time on that weekday?
+- **Open-Meteo** (forecast + climate averages) and **Nager.Date** (public holidays).
+- **Constraint checking:** does a day physically fit (visits + travel ≤ available hours)?
+- **Targeted re-planning:** feeding a tool's report back to the agent to fix one day.
+- **Evals:** "% of days that pass the health check" before vs after fixes.
