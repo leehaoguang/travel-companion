@@ -112,6 +112,14 @@ How it got here:
 
 **Judge caveat:** the judge is the same model family as the planner, so it may share its blind spots (e.g. whether a restaurant really has vegetarian options). It's a useful filter, not proof.
 
+## Live trip companion (Phase 5): no AI evals needed
+
+Phase 5 deliberately uses **no AI on the day**. Running late, rain swaps and hungry-now are code plus OpenStreetMap data, so they're covered by deterministic **unit tests** (23 new) and **browser tests** (4 new, desktop + mobile), not evals. A live spot check (real OpenStreetMap, not mocked):
+
+- Near Nishiki Market, Kyoto, at 12:40 with a vegetarian in the group, it listed a vegetarian restaurant open now first, then four other open cafés and restaurants.
+- Near Arashiyama, rain swaps found two art museums 7–9 minutes' walk away, both open.
+- Each search took 3–6 s on the first call; repeat searches are cached.
+
 ## Caveats
 
 - Free models are non-deterministic; a single run is a sample, not a guarantee. Re-run a few times after big changes.

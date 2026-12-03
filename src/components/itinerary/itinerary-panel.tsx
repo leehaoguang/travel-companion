@@ -23,6 +23,7 @@ import { stopKey } from "@/components/map/trip-map";
 import { dayColor, type Itinerary, type Place } from "@/lib/itinerary/schema";
 import type { HealthReport } from "@/lib/reality/schema";
 import { cn } from "@/lib/utils";
+import { ExportMenu } from "./export-menu";
 
 const ICONS: Record<string, LucideIcon> = {
   food: Utensils,
@@ -266,7 +267,10 @@ export function ItineraryPanel({
               ≈{formatMoney(itinerary.stats.estTotal, itinerary.currency)}
               {itinerary.budgetTotal !== null && ` of ${formatMoney(itinerary.budgetTotal, itinerary.currency)} budget`}
             </span>
-            <span className="flex gap-2">{actions}</span>
+            <span className="flex gap-1">
+              <ExportMenu itinerary={itinerary} />
+              {actions}
+            </span>
           </footer>
         </>
       )}

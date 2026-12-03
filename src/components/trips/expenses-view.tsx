@@ -7,7 +7,9 @@ import { addExpense, deleteExpense } from "@/app/trips/actions";
 import { formatMoney } from "@/components/itinerary/itinerary-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { Itinerary } from "@/lib/itinerary/schema";
 import { balances, settleUp } from "@/lib/money/settle";
+import { SPEND_LABELS, spendingVsPlan } from "@/lib/money/vs-plan";
 import { Avatar } from "./people-view";
 import type { Expense, Member } from "./types";
 
@@ -21,9 +23,22 @@ type Props = {
   isOwner: boolean;
   members: Member[];
   expenses: Expense[];
+  /** the plan, to compare spending against (Phase 5) */
+  itinerary?: Itinerary;
+  /** compare against the plan up to this day (today, during the trip); null = whole trip */
+  throughDay?: number | null;
 };
 
-export function ExpensesView({ tripId, currency, me, isOwner, members, expenses }: Props) {
+export function ExpensesView({
+  tripId,
+  currency,
+  me,
+  isOwner,
+  members,
+  expenses,
+  itinerary,
+  throughDay = null,
+}: Props) {
   const [adding, setAdding] = useState(false);
   const name = (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member";
   const total = expenses.reduce((s, e) => s + e.amountTrip, 0);
@@ -47,6 +62,10 @@ export function ExpensesView({ tripId, currency, me, isOwner, members, expenses 
           </p>
         </div>
       </section>
+
+      {itinerary && expenses.length > 0 && (
+        <VsPlanCard vs={spendingVsPlan(itinerary, expenses, members.length, throughDay)} currency={currency} />
+      )}
 
       <section>
         <h3 className="mb-2 font-medium">Settle up</h3>
@@ -356,5 +375,46 @@ function ExpenseForm({
         </p>
       )}
     </form>
+  );
+}
+
+function VsPlanCard({ vs, currency }: { vs: ReturnType<typeof spendingVsPlan>; currency: string }) {
+  const max = Math.max(1, ...vs.rows.map((r) => Math.max(r.planned, r.spent)));
+  return (
+    <section aria-label="Spending vs plan" data-testid="vs-plan">
+      <h3 className="mb-1 font-medium">Spending vs plan</h3>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Per person{vs.throughDay ? `, up to day ${vs.throughDay}` : ", whole trip"}:{" "}
+        <strong className="text-foreground tabular-nums">{formatMoney(vs.spent, currency)}</strong> spent of{" "}
+        {formatMoney(vs.planned, currency)} planned
+      </p>
+      <ul className="space-y-1.5">
+        {vs.rows.map((r) => (
+          <li key={r.category} className="text-xs">
+            <div className="flex justify-between">
+              <span>{SPEND_LABELS[r.category]}</span>
+              <span className={`tabular-nums ${r.overPct !== null && r.overPct >= 15 ? "text-amber-600" : ""}`}>
+                {formatMoney(r.spent, currency)} / {r.planned ? formatMoney(r.planned, currency) : "not planned"}
+              </span>
+            </div>
+            <div className="relative mt-0.5 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="absolute h-full rounded-full bg-muted-foreground/30"
+                style={{ width: `${(r.planned / max) * 100}%` }}
+              />
+              <div
+                className={`absolute h-full rounded-full ${r.planned && r.spent > r.planned * 1.15 ? "bg-amber-500" : "bg-primary"}`}
+                style={{ width: `${(r.spent / max) * 100}%`, opacity: 0.85 }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {vs.notes.map((n) => (
+        <p key={n} className="mt-2 rounded-md bg-muted/60 p-2 text-xs">
+          {n}
+        </p>
+      ))}
+    </section>
   );
 }

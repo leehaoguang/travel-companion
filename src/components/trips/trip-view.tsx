@@ -11,11 +11,13 @@ import { TripMap } from "@/components/map/trip-map";
 import { Button } from "@/components/ui/button";
 import { type Preferences, toPreferences } from "@/lib/group/preferences";
 import type { Itinerary, Place } from "@/lib/itinerary/schema";
+import { tripDayFor } from "@/lib/live/today";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ExpensesView } from "./expenses-view";
 import { GroupView } from "./group-view";
 import { Avatar, PeopleView } from "./people-view";
+import { TodayView } from "./today-view";
 import { type Expense, type Member, type Proposal, toExpense, toMember, toProposal, toVote, type Vote } from "./types";
 
 type Props = {
@@ -222,6 +224,48 @@ export function TripView({
     return out;
   }, [votes, plan]);
 
+  // Phase 5: net votes per stop name, a vegetarian in the group, and which trip day is today.
+  const scoreByName = useMemo(() => {
+    const names = new Map(plan.days.flatMap((d) => d.places).map((p) => [p.id, p.name]));
+    const out = new Map<string, number>();
+    for (const v of votes) {
+      const n = names.get(v.placeId);
+      if (n) out.set(n, (out.get(n) ?? 0) + v.value);
+    }
+    return out;
+  }, [votes, plan]);
+  const vegetarian = [...prefs.values()].some((p) => p.dealbreakers.some((d) => /vegetarian|vegan/i.test(d)));
+  const [todayDay, setTodayDay] = useState<number | null>(null);
+  useEffect(() => {
+    const d = new Date();
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    setTodayDay(tripDayFor(plan, iso));
+  }, [plan]);
+
+  /** Trip mode changes: the owner's go straight in; anyone else's become a suggestion for the owner. */
+  async function changePlan(next: Itinerary, note: string) {
+    if (demo) {
+      setPlan(next);
+      toast.success("Plan updated.");
+      return;
+    }
+    const { data, error } = await createClient()
+      .from("trip_proposals")
+      .insert({ trip_id: id, itinerary: next as never, instruction: note.slice(0, 300) })
+      .select("*")
+      .single();
+    const p = data ? toProposal(data as Record<string, unknown>) : null;
+    if (error || !p) return void toast.error("Couldn't save the change. Are you offline?");
+    upsertProposal(p);
+    if (!isOwner) return void toast.success("Sent to the trip owner to approve.");
+    const res = await applyProposal(p.id);
+    if (!res.ok) return void toast.error(res.error);
+    upsertProposal({ ...p, status: "applied" });
+    router.refresh();
+    await reloadVotes();
+    toast.success("Plan updated for everyone.");
+  }
+
   function apply(pid: string) {
     const p = proposals.find((x) => x.id === pid);
     if (!p) return;
@@ -343,6 +387,24 @@ export function TripView({
         }}
         views={[
           {
+            id: "today",
+            label: "Today",
+            content: (
+              <TodayView
+                tripId={id}
+                itinerary={plan}
+                scoreByName={scoreByName}
+                vegetarian={vegetarian}
+                isOwner={isOwner}
+                onFocusStop={(k) => {
+                  setFocus(k);
+                  if (!wide) setOpen(false);
+                }}
+                onChangePlan={changePlan}
+              />
+            ),
+          },
+          {
             id: "group",
             label: "Group",
             content: (
@@ -378,6 +440,8 @@ export function TripView({
                 isOwner={isOwner}
                 members={members}
                 expenses={expenses}
+                itinerary={plan}
+                throughDay={todayDay}
               />
             ),
           },

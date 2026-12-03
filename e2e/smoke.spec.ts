@@ -280,3 +280,135 @@ test("group planning: quiz, fairness, re-plan suggestion, preview and apply", as
   await expect(panel.getByText("Kyoto for everyone")).toBeVisible();
   await expect(page.getByTestId("preview-banner")).toHaveCount(0);
 });
+
+// ---------------------------------------------------------------------------
+// Phase 5: trip mode (the demo trip is 17-18 May 2027; ?now= sets the clock)
+// ---------------------------------------------------------------------------
+const NEARBY_FOOD = {
+  places: [
+    {
+      name: "Veggie Ramen Kyoto",
+      type: "restaurant",
+      coords: [135.7671, 35.0049],
+      osmId: "N1",
+      distanceKm: 0.2,
+      walkMinutes: 3,
+      hours: "open",
+      hoursText: "11:00–21:00",
+      cuisine: "ramen",
+      vegetarian: true,
+    },
+  ],
+};
+const NEARBY_INDOOR = {
+  places: [
+    {
+      name: "Kyoto International Manga Museum",
+      type: "museum",
+      coords: [135.7592, 35.0115],
+      osmId: "W2",
+      distanceKm: 0.6,
+      walkMinutes: 10,
+      hours: "open",
+      hoursText: "10:30–17:30",
+      cuisine: null,
+      vegetarian: null,
+    },
+  ],
+};
+
+async function openToday(page: import("@playwright/test").Page, now: string, mobile: boolean) {
+  await page.goto(`/preview/trip?now=${now}`);
+  const panel = page.getByTestId("itinerary-panel");
+  const today = panel.getByRole("button", { name: "Today" });
+  // On phones the page first renders with the panel open, then collapses it once the app has started
+  // (so the map stays visible). Wait for that, then open it; tapping earlier gets undone.
+  if (mobile) {
+    await expect(today).toBeHidden({ timeout: 30_000 });
+    await panel.getByRole("button", { name: /Kyoto with friends/ }).click();
+  }
+  await today.click();
+  return panel;
+}
+
+test("trip mode: what's next, running late, hungry now", async ({ page }, testInfo) => {
+  let asked: { kind?: string; vegetarian?: boolean; time?: string } = {};
+  await page.route("**/api/nearby", async (route) => {
+    asked = route.request().postDataJSON();
+    await route.fulfill({ json: NEARBY_FOOD });
+  });
+  const panel = await openToday(page, "2027-05-17T12:40", testInfo.project.name === "mobile");
+  const next = page.getByTestId("next-stop");
+  // 12:40 on day 1: Nishiki Market (12:00-13:30) is on now; Pontocho Alley at 18:00 is next.
+  await expect(next).toContainText("Now: Nishiki Market");
+  await expect(next).toContainText("18:00 · Pontocho Alley");
+
+  // Mark Nishiki done → you're "between stops"; then you're running late for nothing yet.
+  await page.getByRole("button", { name: "Mark Kinkaku-ji done" }).click();
+  await page.getByRole("button", { name: "Mark Nishiki Market done" }).click();
+  await expect(next).toContainText("Starts in 5 h 20 min");
+
+  // Hungry now: real places open now (mocked here), vegetarian first because Mei is vegetarian.
+  await page.getByTestId("hungry").click();
+  await expect(page.getByTestId("nearby")).toContainText("Veggie Ramen Kyoto");
+  expect(asked).toMatchObject({ kind: "food", vegetarian: true, time: "12:40" });
+  await page.getByTestId("nearby").getByRole("button", { name: "Add" }).click();
+  await expect(page.getByTestId("pending-change")).toContainText("➕ Veggie Ramen Kyoto");
+  await page.getByTestId("apply-change").click();
+  await panel.getByRole("button", { name: "Plan" }).click();
+  await expect(panel.getByText("Veggie Ramen Kyoto", { exact: true })).toBeVisible();
+});
+
+test("trip mode: running late pushes the day back; rain swaps outdoor stops", async ({ page }, testInfo) => {
+  await page.route("**/api/nearby", (route) => route.fulfill({ json: NEARBY_INDOOR }));
+  await openToday(page, "2027-05-17T12:40", testInfo.project.name === "mobile");
+  await page.getByRole("button", { name: "Mark Kinkaku-ji done" }).click();
+  // 12:40 and still not at Nishiki Market (planned 12:00): it moves to 12:55 (now + 15 min to get there).
+  await page.getByTestId("running-late").click();
+  await expect(page.getByTestId("pending-change")).toContainText("Nishiki Market: 12:00 → 12:55");
+  await page.getByTestId("apply-change").click();
+  await expect(page.getByTestId("next-stop")).toContainText("12:55 · Nishiki Market");
+
+  // Day 2 morning: the bamboo grove is outdoors, so "It's raining" offers an indoor swap at the same time.
+  await openToday(page, "2027-05-18T07:30", testInfo.project.name === "mobile");
+  await page.getByTestId("raining").click();
+  await expect(page.getByTestId("nearby")).toContainText("Indoor instead of Arashiyama Bamboo Grove");
+  await page.getByTestId("nearby").getByRole("button", { name: "Swap" }).click();
+  await expect(page.getByTestId("pending-change")).toContainText("➕ Kyoto International Manga Museum");
+  await expect(page.getByTestId("pending-change")).toContainText("➖ Arashiyama Bamboo Grove");
+});
+
+test("export to calendar, and spending vs plan", async ({ page }, testInfo) => {
+  await page.goto("/preview/trip");
+  const panel = page.getByTestId("itinerary-panel");
+  if (testInfo.project.name === "mobile") await panel.getByRole("button", { name: /Kyoto with friends/ }).click();
+  await panel.getByTestId("export").click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("export-ics").click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("kyoto-with-friends.ics");
+  const ics = await (await file.createReadStream()).toArray();
+  const text = Buffer.concat(ics as Buffer[]).toString("utf8");
+  expect(text.match(/BEGIN:VEVENT/g)).toHaveLength(6);
+  expect(text).toContain("DTSTART:20270517T090000");
+  await page.keyboard.press("Escape");
+
+  await panel.getByRole("button", { name: "Money" }).click();
+  await expect(page.getByTestId("vs-plan")).toContainText("Spending vs plan");
+  await expect(page.getByTestId("vs-plan")).toContainText("Food");
+});
+
+test("a trip you've opened still loads offline", async ({ page, context }) => {
+  await page.goto("/preview/trip");
+  await expect(page.getByTestId("itinerary-panel")).toBeVisible();
+  // Wait for the service worker, then load once more so it stores the page.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect(page.getByTestId("itinerary-panel")).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId("itinerary-panel").getByText("Kyoto with friends")).toBeVisible();
+  await context.setOffline(false);
+});

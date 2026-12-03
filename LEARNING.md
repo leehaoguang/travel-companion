@@ -108,10 +108,27 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **Some rules can't be checked by code.** "Vegetarian" or "avoid stairs" need world knowledge, so an AI judge is the practical check. It shares blind spots with the planner, so document it.
 - **Security has to cover the "helpful" paths too:** carrying votes over means writing rows for _other_ people, which normal RLS rightly forbids. One tightly scoped definer function does it after checking ownership.
 
-## Next to learn (Phase 5 · live trip companion)
+## Phase 5 · Live trip companion (Dec 3, 2026)
 
-- **Browser Geolocation** and "what's next from where I am".
-- **Service workers / offline web apps** and **PMTiles** offline map areas.
-- **A re-planning agent loop** for "running late / it's raining / hungry now".
-- **Calendar (.ics) and Google Maps export.**
-- **An opening-hours tool the AI can call** while planning (follow-up from Phase 3).
+**New tools & techniques**
+
+- **Service workers** written by hand: cache-first vs network-first vs stale-while-revalidate, and what must never be cached (sign-in, APIs).
+- **Map tile maths** (Web Mercator "slippy" tiles) to save the map around each stop for offline use, with a cap to respect the free tile server.
+- **iCalendar (RFC 5545):** escaping, line folding, floating local times; **Google Maps URL** routes.
+- **Browser Geolocation**, asked for only when the user taps.
+- **Scheduling in code:** re-timing a day, using up free time first, dropping the least-wanted stop by priority. It's pure functions, so it's fast and fully unit-tested.
+- **OpenStreetMap as a live places database:** Nominatim structured search plus the opening-hours parser for "open now".
+
+**Surprises / lessons**
+
+- **Not everything needs AI.** On the day, speed and truth matter more than creativity; code plus open data beats a model here.
+- **A real bug hid behind demo-only tests:** saved trips crashed because a server page called a browser-only function. A test now scans the code for that whole class of mistake.
+- **UI libraries have rules:** a menu label outside a group silently broke the menu. Only a browser test clicking it caught that.
+- **Phones render twice:** the panel renders open, then collapses after start-up, so tests must wait for that before tapping.
+
+## Next to learn (Phase 6 · memory & after the trip)
+
+- **Embeddings and pgvector** for "travel-style memory" across trips.
+- **Content generation** for an automatic travel journal from route, stops and photos.
+- **SEO and social previews** for shareable trip pages; **moderation** for public content.
+- Follow-ups: camera translation (vision) and a voice guide (Web Speech); an opening-hours tool for the AI while planning.

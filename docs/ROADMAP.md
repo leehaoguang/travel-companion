@@ -21,7 +21,7 @@ Phases 0–2 produce a good-looking plan, but a chatbot can produce something si
 | 2     | Together & budget                | Invite friends, live votes, shared expenses in any currency, receipt scanning, settle up                                                                      | ✅ Done |
 | 3     | Reality-checked plans (pillar 1) | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with **one-tap fixes**                                            | ✅ Done |
 | 4     | Fair group planning (pillar 2)   | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | ✅ Done |
-| 5     | Live trip companion (pillar 3)   | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | Planned |
+| 5     | Live trip companion (pillar 3)   | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | ✅ Done |
 | 6     | Memory & after the trip          | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | Planned |
 
 Order matters. Phase 3 improves **every** plan for **every** user, even solo travellers. Phase 4 builds on the members and votes from Phase 2. Phase 5 is much stronger once plans are already checked and fit the group.
@@ -80,7 +80,9 @@ Day 3 · Jiufen & Shifen                     ⚠ 2 issues
 **Why it beats Google:** ChatGPT is one person and one conversation; group decisions are the real pain of travelling with friends.
 **New tech to learn:** preference modelling, multi-objective planning, LLM-as-judge evals (fairness), versioned itineraries / suggestion workflows.
 
-## Phase 5 · Live trip companion (pillar 3)
+## Phase 5 · Live trip companion (pillar 3) ✅ shipped 3 Dec 2026
+
+> **Shipped.** How it works: [PROJECT-GUIDE §6.28–6.31](PROJECT-GUIDE.md); why: [decision 0010](decisions/0010-live-trip-companion.md). Built without AI on the day: code re-times the plan, and nearby places come from OpenStreetMap with live opening hours. Offline uses a service worker that caches OpenFreeMap tiles, instead of PMTiles (same result, no new service). **Not built yet:** camera translation of menus and signs, and a voice guide. OpenStreetMap has no prices, so "cheaper dinners" isn't promised.
 
 - **Trip mode** on the day: where you are, the time, what's next, and how to get there.
 - One-tap **"Running late"** (push the day back, drop the lowest-voted stop), **"It's raining"** (indoor swaps nearby), **"Hungry now"** (open, nearby, in budget).

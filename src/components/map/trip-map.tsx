@@ -8,7 +8,7 @@ import { bounds, type LngLat } from "@/lib/geo/distance";
 import { dayColor, type Itinerary } from "@/lib/itinerary/schema";
 
 // OpenFreeMap: free OpenStreetMap vector tiles, no API key. https://openfreemap.org
-const STYLES = {
+export const MAP_STYLES = {
   light: "https://tiles.openfreemap.org/styles/liberty",
   dark: "https://tiles.openfreemap.org/styles/dark",
 } as const;
@@ -51,7 +51,7 @@ export function TripMap({
   onSelect.current = onSelectStop;
 
   // next-themes only knows the theme after hydration; wait for it so we load one style, not two.
-  const style = resolvedTheme ? (resolvedTheme === "dark" ? STYLES.dark : STYLES.light) : null;
+  const style = resolvedTheme ? (resolvedTheme === "dark" ? MAP_STYLES.dark : MAP_STYLES.light) : null;
 
   // Create the map once; swap basemap on theme change.
   useEffect(() => {
