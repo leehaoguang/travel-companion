@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { UserMenu } from "@/components/auth/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { buttonVariants } from "@/components/ui/button";
 
 export function SiteHeader() {
   return (
@@ -12,6 +13,9 @@ export function SiteHeader() {
         Travel Companion
       </Link>
       <div className="flex items-center gap-1">
+        <Link href="/explore" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          Explore
+        </Link>
         <ThemeToggle />
         <Suspense fallback={<div className="size-8" />}>
           <UserMenu />

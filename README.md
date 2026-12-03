@@ -10,7 +10,7 @@
 | ------------------------------------------------------ | --------------------------------------------- |
 | ![Votes on each stop](docs/screenshots/trip-votes.png) | ![Money tab](docs/screenshots/trip-money.png) |
 
-> **Status: Phase 5 complete and live.** The AI plans your trip day by day on a map, and then **checks it against reality**: real opening hours on those dates, travel time between every stop, public holidays and the weather. Problems are spelled out, and **Fix this day** repairs them. Plan together with friends: live votes, shared expenses, receipt scanning, settle up, and now **fair group planning**: everyone takes a 30-second taste quiz, each person sees how well the plan suits them, and the AI re-plans for the whole group (the owner approves). **On the day**, the Today tab knows what's next. **Running late / It's raining / Hungry now** fix the plan in one tap using real places open right now. Export to your calendar or Google Maps, see spending vs plan, and keep using it **offline**. Next: **memory & after the trip** ([roadmap](docs/ROADMAP.md)).
+> **Status: all six phases complete and live.** The AI plans your trip day by day on a map, and then **checks it against reality**: real opening hours on those dates, travel time between every stop, public holidays and the weather. Problems are spelled out, and **Fix this day** repairs them. Plan together with friends: live votes, shared expenses, receipt scanning, settle up, and now **fair group planning**: everyone takes a 30-second taste quiz, each person sees how well the plan suits them, and the AI re-plans for the whole group (the owner approves). **On the day**, the Today tab knows what's next. **Running late / It's raining / Hungry now** fix the plan in one tap using real places open right now. Export to your calendar or Google Maps, see spending vs plan, and keep using it **offline**. **After the trip**, the AI writes your **travel journal** from what really happened (with your photos placed automatically), and you can share a **public trip page** that anyone can copy. The planner also **remembers your travel style**, so new plans fit you from the first message ([roadmap](docs/ROADMAP.md)).
 
 📖 **New here? Read the [complete project guide](docs/PROJECT-GUIDE.md).** It covers what was built, how it works, the full stack diagram, every tool and why, and the skills each part demonstrates.
 
@@ -24,7 +24,7 @@
 | 3 · Reality-checked plans   | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with one-tap fixes | ✅ Done |
 | 4 · Fair group planning     | Taste quiz per traveller → one plan that's fair to everyone; votes re-shape the plan; budget per person        | ✅ Done |
 | 5 · Live trip companion     | Running late / raining / hungry now re-plans the day; works offline; calendar & Maps export; spending vs plan  | ✅ Done |
-| 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | Next    |
+| 6 · Memory & after the trip | Learns your travel style; auto travel journal; shareable trip pages; copy others' itineraries                  | ✅ Done |
 
 ## How it works
 

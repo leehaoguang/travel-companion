@@ -4,6 +4,7 @@ import { Bookmark, Check, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { memoryStatus } from "@/app/style/actions";
 import { saveTrip } from "@/app/trips/actions";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { ItineraryPanel } from "@/components/itinerary/itinerary-panel";
@@ -26,6 +27,7 @@ export function Planner() {
   const [wide, setWide] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [memory, setMemory] = useState<{ count: number; enabled: boolean } | null>(null);
   const [saving, startSaving] = useTransition();
   const sendRef = useRef<((text: string) => void) | null>(null);
   const { report: health, checking } = useHealthCheck(itinerary);
@@ -52,7 +54,10 @@ export function Planner() {
     if (hasSupabase) {
       createClient()
         .auth.getSession()
-        .then(({ data }) => setSignedIn(Boolean(data.session)));
+        .then(({ data }) => {
+          setSignedIn(Boolean(data.session));
+          if (data.session) memoryStatus().then(setMemory, () => {});
+        });
     }
     return () => mq.removeEventListener("change", update);
   }, []);
@@ -105,7 +110,7 @@ export function Planner() {
   return (
     <main className="grid min-h-0 flex-1 grid-rows-[1fr_45%] md:grid-cols-[minmax(340px,420px)_1fr] md:grid-rows-1">
       <section className="min-h-0 border-b md:border-r md:border-b-0" aria-label="Chat">
-        <ChatPanel onItinerary={show} onShowItinerary={show} sendRef={sendRef} />
+        <ChatPanel onItinerary={show} onShowItinerary={show} sendRef={sendRef} memory={memory} />
       </section>
       <section className="relative min-h-0" aria-label="Map">
         <TripMap

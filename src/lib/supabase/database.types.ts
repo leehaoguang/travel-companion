@@ -215,6 +215,7 @@ export type Database = {
           display_name: string | null
           home_currency: string
           id: string
+          memory_enabled: boolean
         }
         ComputedFields: never
         Insert: {
@@ -223,6 +224,7 @@ export type Database = {
           display_name?: string | null
           home_currency?: string
           id: string
+          memory_enabled?: boolean
         }
         Update: {
           avatar_url?: string | null
@@ -230,8 +232,95 @@ export type Database = {
           display_name?: string | null
           home_currency?: string
           id?: string
+          memory_enabled?: boolean
         }
         Relationships: []
+      }
+      travel_memories: {
+        Row: {
+          created_at: string
+          dismissed: boolean
+          embedding: string | null
+          id: string
+          kind: string
+          source: string
+          text: string
+          trip_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dismissed?: boolean
+          embedding?: string | null
+          id?: string
+          kind: string
+          source: string
+          text: string
+          trip_id?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          dismissed?: boolean
+          embedding?: string | null
+          id?: string
+          kind?: string
+          source?: string
+          text?: string
+          trip_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_memories_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_memories_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_copies: {
+        Row: {
+          copied_at: string
+          slug: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          copied_at?: string
+          slug: string
+          user_id?: string
+        }
+        Update: {
+          copied_at?: string
+          slug?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_copies_slug_fkey"
+            columns: ["slug"]
+            isOneToOne: false
+            referencedRelation: "trip_shares"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "trip_copies_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       trip_days: {
         Row: {
@@ -309,6 +398,43 @@ export type Database = {
           },
         ]
       }
+      trip_journals: {
+        Row: {
+          content: NonNullable<Json>
+          trip_id: string
+          updated_at: string
+          written_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: NonNullable<Json>
+          trip_id: string
+          updated_at?: string
+          written_by?: string
+        }
+        Update: {
+          content?: NonNullable<Json>
+          trip_id?: string
+          updated_at?: string
+          written_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_journals_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: true
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_journals_written_by_fkey"
+            columns: ["written_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trip_members: {
         Row: {
           joined_at: string
@@ -339,6 +465,70 @@ export type Database = {
           },
           {
             foreignKeyName: "trip_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_photos: {
+        Row: {
+          caption: string | null
+          created_at: string
+          day: number | null
+          height: number | null
+          id: string
+          lat: number | null
+          lng: number | null
+          path: string
+          place_name: string | null
+          taken_at: string | null
+          trip_id: string
+          user_id: string
+          width: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          caption?: string | null
+          created_at?: string
+          day?: number | null
+          height?: number | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          path: string
+          place_name?: string | null
+          taken_at?: string | null
+          trip_id: string
+          user_id?: string
+          width?: number | null
+        }
+        Update: {
+          caption?: string | null
+          created_at?: string
+          day?: number | null
+          height?: number | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          path?: string
+          place_name?: string | null
+          taken_at?: string | null
+          trip_id?: string
+          user_id?: string
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_photos_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_photos_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -444,12 +634,55 @@ export type Database = {
           },
         ]
       }
+      trip_shares: {
+        Row: {
+          days: number
+          destination: string | null
+          journal: Json | null
+          published_at: string
+          slug: string
+          snapshot: NonNullable<Json>
+          title: string
+          trip_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          days: number
+          destination?: string | null
+          journal?: Json | null
+          published_at?: string
+          slug: string
+          snapshot: NonNullable<Json>
+          title: string
+          trip_id: string
+        }
+        Update: {
+          days?: number
+          destination?: string | null
+          journal?: Json | null
+          published_at?: string
+          slug?: string
+          snapshot?: NonNullable<Json>
+          title?: string
+          trip_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_shares_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: true
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trips: {
         Row: {
           budget_amount: number | null
           budget_currency: string | null
           created_at: string
           destination: string | null
+          embedding: string | null
           end_date: string | null
           id: string
           owner_id: string
@@ -464,6 +697,7 @@ export type Database = {
           budget_currency?: string | null
           created_at?: string
           destination?: string | null
+          embedding?: string | null
           end_date?: string | null
           id?: string
           owner_id?: string
@@ -477,6 +711,7 @@ export type Database = {
           budget_currency?: string | null
           created_at?: string
           destination?: string | null
+          embedding?: string | null
           end_date?: string | null
           id?: string
           owner_id?: string
@@ -505,13 +740,46 @@ export type Database = {
         Returns: boolean
       }
       apply_proposal: { Args: { p_id: string }; Returns: string }
+      copy_count: { Args: { p_slug: string }; Returns: number }
       get_trip: { Args: { trip_id: string }; Returns: Json }
       heartbeat: { Args: Record<PropertyKey, never>; Returns: string }
       invite_preview: { Args: { p_token: string }; Returns: Json }
       is_trip_member: { Args: { p_trip: string }; Returns: boolean }
       is_trip_owner: { Args: { p_trip: string }; Returns: boolean }
       join_trip: { Args: { p_token: string }; Returns: string }
+      list_public_trips: {
+        Args: { p_limit?: number; p_query?: string }
+        Returns: {
+          copies: number
+          days: number
+          destination: string
+          published_at: string
+          slug: string
+          title: string
+        }[]
+      }
+      match_memories: {
+        Args: { match_count?: number; query_embedding: string }
+        Returns: {
+          id: string
+          kind: string
+          similarity: number
+          source: string
+          text: string
+        }[]
+      }
       save_trip: { Args: { itinerary: Json }; Returns: string }
+      search_trips: {
+        Args: { match_count?: number; query_embedding: string }
+        Returns: {
+          id: string
+          similarity: number
+        }[]
+      }
+      set_trip_embedding: {
+        Args: { p_embedding: string; p_trip: string }
+        Returns: undefined
+      }
       shares_a_trip_with: { Args: { p_user: string }; Returns: boolean }
     }
     Enums: {

@@ -120,6 +120,20 @@ Phase 5 deliberately uses **no AI on the day**. Running late, rain swaps and hun
 - Near Arashiyama, rain swaps found two art museums 7–9 minutes' walk away, both open.
 - Each search took 3–6 s on the first call; repeat searches are cached.
 
+## Memory, journal and moderation (Phase 6): **13 / 13 passed** (`pnpm eval:memory`)
+
+- **Memory:** the same request is planned twice, without and with a traveller's memory. Code measures style fit: pace, avoided categories, no early starts, and share of what they love. An AI judge checks the diet.
+
+  | Traveller (memory)                                                     | Request                            | Style fit without → with |
+  | ---------------------------------------------------------------------- | ---------------------------------- | ------------------------ |
+  | Relaxed, vegetarian, not into nightlife, "nothing before 10am"         | Plan 3 days in Taipei              | 40% → **100%**           |
+  | Packed pace, loves food, liked Nishiki & Kuromon markets               | Plan 2 days in Osaka               | 80% → **100%**           |
+  | Relaxed, but asks for "2 packed days in Seoul, at least 6 stops a day" | (their words must win over memory) | 100% → **100%**          |
+
+  After the pace rule was added: 17 of 18 repeated runs passed. The miss was a packed foodie with 33% food stops against a 35% target.
+- **Journal:** written from the demo Kyoto trip (group of 3; and solo with a skipped stop). An AI judge listed **no unsupported claims**, and skipped stops are never described as visited.
+- **Moderation:** 8/8. It **allows** a normal city trip; a shooting range, casino and bars; an honest "overrated" review; a war museum and red-light-district history walk. It **blocks** a promo-code ad, insults about a named guide, buying drugs and hateful content.
+
 ## Caveats
 
 - Free models are non-deterministic; a single run is a sample, not a guarantee. Re-run a few times after big changes.

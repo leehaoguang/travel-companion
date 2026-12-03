@@ -1,6 +1,8 @@
 import type { Expense, Member, Vote } from "@/components/trips/types";
 import type { Preferences } from "@/lib/group/preferences";
 import type { Itinerary } from "@/lib/itinerary/schema";
+import type { Journal } from "@/lib/journal/write";
+import type { Memory } from "@/lib/memory/learn";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -158,4 +160,51 @@ export const DEMO_PREFS: { userId: string; prefs: Preferences }[] = [
       dealbreakers: ["No early starts"],
     },
   },
+];
+
+/** Phase 6: a journal as the AI wrote it for the demo trip (used by the public-page preview and tests). */
+export const DEMO_JOURNAL: Journal = {
+  title: "Golden temples, market snacks and a thousand gates",
+  intro:
+    "Three of us spent two days in Kyoto, from the Golden Pavilion to the lantern-lit lanes by the river. These are the moments we want to remember.",
+  days: [
+    {
+      day: 1,
+      date: "2027-05-17",
+      title: "Golden temples & market snacks",
+      stops: ["Kinkaku-ji", "Nishiki Market", "Pontocho Alley"],
+      km: 5.6,
+      highlight: "Nishiki Market",
+      entry:
+        "We began at Kinkaku-ji in the morning light. Nishiki Market became the group favourite, grazing on skewers, tamagoyaki and matcha. We finished in Pontocho Alley, walking the lantern-lit lane to dinner by the river.",
+    },
+    {
+      day: 2,
+      date: "2027-05-18",
+      title: "Bamboo & shrines",
+      stops: ["Arashiyama Bamboo Grove", "Tenryu-ji", "Fushimi Inari Taisha"],
+      km: 10.7,
+      highlight: "Fushimi Inari Taisha",
+      entry:
+        "We went early to the Arashiyama Bamboo Grove for quiet paths, then sat with the Zen garden and mountain views at Tenryu-ji. The day ended under thousands of red torii gates at Fushimi Inari Taisha.",
+    },
+  ],
+  closing: "Two days, six stops and plenty of steps. Kyoto, we'll be back.",
+  stats: { days: 2, stops: 6, km: 16.3, photos: 0, spent: 12000, currency: "JPY" },
+  writtenAt: "2027-05-19T09:00:00.000Z",
+};
+
+/** Phase 6: what the planner might have learned about a traveller (Travel style page preview). */
+export const DEMO_MEMORIES: Memory[] = [
+  { kind: "note", text: "Prefers a relaxed pace (about 3 stops a day)", source: "quiz" },
+  { kind: "note", text: "Eats vegetarian", source: "quiz" },
+  { kind: "like", text: "Loves food", source: "quiz" },
+  { kind: "like", text: "Loves culture & sights", source: "quiz" },
+  { kind: "avoid", text: "Not into nightlife", source: "quiz" },
+  { kind: "avoid", text: "No early starts", source: "you" },
+  { kind: "like", text: "Liked Nishiki Market (food, Kyoto)", source: "vote" },
+  { kind: "like", text: "Liked Fushimi Inari Taisha (sight, Kyoto)", source: "vote" },
+  { kind: "avoid", text: "Voted against Kyoto Tower (sight, Kyoto)", source: "vote" },
+  { kind: "like", text: "Often plans food stops", source: "trip" },
+  { kind: "note", text: "Has planned trips to Kyoto, Taipei", source: "trip" },
 ];

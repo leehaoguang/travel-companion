@@ -22,7 +22,7 @@ Phases 0–2 produce a good-looking plan, but a chatbot can produce something si
 | 3     | Reality-checked plans (pillar 1) | A **trip health check** on every plan: opening hours, real travel times, holidays, weather, with **one-tap fixes**                                            | ✅ Done |
 | 4     | Fair group planning (pillar 2)   | Taste quiz for each traveller → **one plan that's fair to everyone**; votes re-shape the plan; budget per person                                              | ✅ Done |
 | 5     | Live trip companion (pillar 3)   | Knows where you are and what's next: **running late / raining / hungry now** re-plans the day; works offline; calendar & Google Maps export; spending vs plan | ✅ Done |
-| 6     | Memory & after the trip          | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | Planned |
+| 6     | Memory & after the trip          | Learns your travel style across trips; auto travel journal; shareable trip pages; copy others' itineraries                                                    | ✅ Done |
 
 Order matters. Phase 3 improves **every** plan for **every** user, even solo travellers. Phase 4 builds on the members and votes from Phase 2. Phase 5 is much stronger once plans are already checked and fit the group.
 
@@ -93,9 +93,22 @@ Day 3 · Jiufen & Shifen                     ⚠ 2 issues
 **Why it beats Google:** Google Maps finds places but doesn't manage your _plan_; ChatGPT doesn't know where you are or what you've done.
 **New tech to learn:** browser Geolocation, service workers / offline web apps, PMTiles offline maps, a re-planning agent loop, vision for translation, Web Speech / on-device speech models.
 
-## Phase 6 · Memory & after the trip
+## Phase 6 · Memory & after the trip ✅ shipped 3 Dec 2026
+
+> **Shipped.** How it works: [PROJECT-GUIDE §6.32–6.34](PROJECT-GUIDE.md); why: [decision 0011](decisions/0011-memory-journal-and-sharing.md). Memory is learned by code and recalled by embedding similarity (pgvector). The journal is written by AI from facts computed in code. Public pages are moderated copies that never show names, votes, spending or photos. Evals: style fit 40–80% → 100% with memory; no invented claims in journals; moderation 8/8.
 
 - **Travel-style memory** across trips (what you saved, voted, skipped) → plans that feel personal from the first message.
 - **Auto travel journal** from your route, stops and photos; **shareable trip pages**; **copy someone else's itinerary**.
 
 **New tech to learn:** long-term memory (embeddings / pgvector), content generation, SEO and social previews, moderation.
+
+---
+
+## Follow-ups (after Phase 6)
+
+All six phases are shipped. Candidates for what's next, each with something new to learn:
+
+- **Camera translation** of menus and signs (vision models) and a **voice guide** (Web Speech API), left over from Phase 5.
+- **Photos on public pages**, opt-in, with image moderation.
+- **An opening-hours tool for the AI while planning**, so it checks before it writes, not just after.
+- **Real-user feedback loop:** collect 👍/👎 on plans and journals, and feed them into evals.

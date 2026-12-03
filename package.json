@@ -18,7 +18,8 @@
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo view",
     "eval:receipts": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/receipts.yaml --max-concurrency 1 --no-cache -o evals/results/receipts.json",
     "eval:health": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/health.yaml --max-concurrency 1 --no-cache -o evals/results/health.json",
-    "eval:group": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/group.yaml --max-concurrency 1 --no-cache -o evals/results/group.json"
+    "eval:group": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/group.yaml --max-concurrency 1 --no-cache -o evals/results/group.json",
+    "eval:memory": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/memory.yaml --max-concurrency 1 --no-cache -o evals/results/memory.json"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",
@@ -38,6 +39,7 @@
     "ai": "^7.0.185",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "exifr": "^7.1.3",
     "lucide-react": "^1.84.0",
     "maplibre-gl": "^6.20.0",
     "next": "16.4.6",

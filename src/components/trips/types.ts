@@ -78,3 +78,24 @@ export function toMember(r: {
     avatarUrl: r.profiles?.avatar_url ?? null,
   };
 }
+
+/** Phase 6: a trip photo (file in the private "trip-photos" bucket). */
+export type PhotoRow = {
+  id: string;
+  path: string;
+  userId: string;
+  takenAt: string | null;
+  day: number | null;
+  placeName: string | null;
+};
+
+export function toPhoto(r: {
+  id: string;
+  path: string;
+  user_id: string;
+  taken_at: string | null;
+  day: number | null;
+  place_name: string | null;
+}): PhotoRow {
+  return { id: r.id, path: r.path, userId: r.user_id, takenAt: r.taken_at, day: r.day, placeName: r.place_name };
+}

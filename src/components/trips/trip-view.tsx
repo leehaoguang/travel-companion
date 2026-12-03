@@ -11,14 +11,26 @@ import { TripMap } from "@/components/map/trip-map";
 import { Button } from "@/components/ui/button";
 import { type Preferences, toPreferences } from "@/lib/group/preferences";
 import type { Itinerary, Place } from "@/lib/itinerary/schema";
+import type { Journal } from "@/lib/journal/write";
 import { tripDayFor } from "@/lib/live/today";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ExpensesView } from "./expenses-view";
 import { GroupView } from "./group-view";
+import { JournalView } from "./journal-view";
 import { Avatar, PeopleView } from "./people-view";
 import { TodayView } from "./today-view";
-import { type Expense, type Member, type Proposal, toExpense, toMember, toProposal, toVote, type Vote } from "./types";
+import {
+  type Expense,
+  type Member,
+  type PhotoRow,
+  type Proposal,
+  toExpense,
+  toMember,
+  toProposal,
+  toVote,
+  type Vote,
+} from "./types";
 
 type Props = {
   id: string;
@@ -30,6 +42,10 @@ type Props = {
   initialVotes: Vote[];
   initialPrefs?: { userId: string; prefs: Preferences }[];
   initialProposals?: Proposal[];
+  /** Phase 6: the travel journal, photos, and the public page's link (if shared) */
+  initialJournal?: Journal | null;
+  initialPhotos?: PhotoRow[];
+  initialShareSlug?: string | null;
   /** demo mode (test/preview route): no Realtime, votes stay local */
   demo?: boolean;
 };
@@ -48,6 +64,9 @@ export function TripView({
   initialVotes,
   initialPrefs = [],
   initialProposals = [],
+  initialJournal = null,
+  initialPhotos = [],
+  initialShareSlug = null,
   demo = false,
 }: Props) {
   const router = useRouter();
@@ -442,6 +461,23 @@ export function TripView({
                 expenses={expenses}
                 itinerary={plan}
                 throughDay={todayDay}
+              />
+            ),
+          },
+          {
+            id: "journal",
+            label: "Journal",
+            content: (
+              <JournalView
+                tripId={id}
+                itinerary={plan}
+                me={me}
+                isOwner={isOwner}
+                travellers={members.length}
+                initialJournal={initialJournal}
+                initialPhotos={initialPhotos}
+                initialShareSlug={initialShareSlug}
+                demo={demo}
               />
             ),
           },

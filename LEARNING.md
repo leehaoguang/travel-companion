@@ -126,9 +126,27 @@ What each phase taught me: the new tools, and the things that surprised me. Usef
 - **UI libraries have rules:** a menu label outside a group silently broke the menu. Only a browser test clicking it caught that.
 - **Phones render twice:** the panel renders open, then collapses after start-up, so tests must wait for that before tapping.
 
-## Next to learn (Phase 6 · memory & after the trip)
+## Phase 6 · Memory & after the trip (Dec 3, 2026)
 
-- **Embeddings and pgvector** for "travel-style memory" across trips.
-- **Content generation** for an automatic travel journal from route, stops and photos.
-- **SEO and social previews** for shareable trip pages; **moderation** for public content.
-- Follow-ups: camera translation (vision) and a voice guide (Web Speech); an opening-hours tool for the AI while planning.
+**New tools & techniques**
+
+- **Embeddings and pgvector:** text → 768 numbers (Gemini, free), stored in Postgres; cosine similarity in SQL (`<=>`) with an HNSW index. Used to recall the memories relevant to a request, and to search trips by meaning.
+- **Retrieval for personalisation (RAG over your own history):** always include what matters for every trip, then retrieve the rest by similarity.
+- **Grounded generation:** code computes the facts; the AI only writes; code checks the output. LLM-as-judge evals look for invented claims.
+- **Trust & safety:** AI moderation with structured output that fails closed, personal-data redaction, publishing a cleaned snapshot rather than live data, and privileged writes only on the server (secret key).
+- **Browser image processing:** EXIF (when and where a photo was taken) with `exifr`; resizing on a canvas, which also strips GPS from the file.
+- **Supabase Storage with Row Level Security**, and signed links that expire.
+- **SEO and social previews:** server-rendered pages, JSON-LD (schema.org `TouristTrip`), Open Graph tags, generated preview images (`next/og`), sitemap and robots.
+
+**Surprises / lessons**
+
+- **Soft preferences drift.** The AI ignored "relaxed pace" in some runs until it became an explicit rule. Same lesson as Phase 4's budget.
+- **Examples in instructions leak.** An example journal title ("…a lot of stairs") turned up in real journals.
+- **Evals test the test too.** Two "failures" were my fixtures: a solo journal for a trip titled "with friends", and a judge that wasn't given all the facts.
+- **Security tests catch production bugs.** The server key had no permission to publish. Found by the SQL test, not by users.
+
+## Next to learn (follow-ups)
+
+- **Vision** for camera translation of menus and signs; **Web Speech** for a voice guide.
+- **Image moderation** for opt-in photos on public pages.
+- **Feedback loops:** turning real users' 👍/👎 into eval cases.

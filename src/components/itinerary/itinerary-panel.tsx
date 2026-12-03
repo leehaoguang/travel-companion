@@ -21,6 +21,7 @@ import { type ReactNode, useState } from "react";
 import { DayHealth, HealthSummary, StopHealth, TravelLine } from "@/components/itinerary/health";
 import { stopKey } from "@/components/map/trip-map";
 import { dayColor, type Itinerary, type Place } from "@/lib/itinerary/schema";
+import { formatMoney } from "@/lib/money/format";
 import type { HealthReport } from "@/lib/reality/schema";
 import { cn } from "@/lib/utils";
 import { ExportMenu } from "./export-menu";
@@ -37,14 +38,6 @@ const ICONS: Record<string, LucideIcon> = {
   transport: Bus,
   stay: Bed,
 };
-
-export function formatMoney(amount: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
-  } catch {
-    return `${Math.round(amount)} ${currency}`;
-  }
-}
 
 type Props = {
   itinerary: Itinerary;

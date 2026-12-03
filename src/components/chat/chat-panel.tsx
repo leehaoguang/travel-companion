@@ -2,15 +2,16 @@
 
 import { useChat } from "@ai-sdk/react";
 import type { InferUITools, UIDataTypes, UIMessage } from "ai";
-import { ArrowUp, Loader2, MapPinned, RotateCcw, Square, TriangleAlert } from "lucide-react";
+import { ArrowUp, Loader2, MapPinned, RotateCcw, Sparkles, Square, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
-import { formatMoney } from "@/components/itinerary/itinerary-panel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { tools } from "@/lib/ai/tools";
 import type { Itinerary } from "@/lib/itinerary/schema";
+import { formatMoney } from "@/lib/money/format";
 
 /** Chat messages typed with our tools, so `tool-planItinerary` parts have typed input/output. */
 export type ChatMessage = UIMessage<unknown, UIDataTypes, InferUITools<typeof tools>>;
@@ -28,10 +29,13 @@ type Props = {
   onShowItinerary?: (itinerary: Itinerary) => void;
   /** Lets the planner send messages too (e.g. "Fix this day"). */
   sendRef?: React.RefObject<((text: string) => void) | null>;
+  /** Phase 6: shown when the signed-in person has a travel-style memory (null = nothing learned / signed out). */
+  memory?: { count: number; enabled: boolean } | null;
 };
 
-export function ChatPanel({ onItinerary, onShowItinerary, sendRef }: Props) {
+export function ChatPanel({ onItinerary, onShowItinerary, sendRef, memory }: Props) {
   const [input, setInput] = useState("");
+  const [useMemory, setUseMemory] = useState(true);
   const { messages, sendMessage, status, stop, regenerate } = useChat<ChatMessage>({
     onError: (e) => toast.error(e.message || "Something went wrong. Please try again."),
   });
@@ -77,13 +81,33 @@ export function ChatPanel({ onItinerary, onShowItinerary, sendRef }: Props) {
   function send(text: string) {
     const t = text.trim();
     if (!t || busy) return;
-    sendMessage({ text: t });
+    sendMessage({ text: t }, { body: { useMemory } });
     setInput("");
   }
   if (sendRef) sendRef.current = send;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {memory?.enabled && memory.count > 0 && (
+        <div
+          data-testid="memory-chip"
+          className="flex items-center justify-between gap-2 border-b bg-primary/5 px-4 py-1.5 text-xs"
+        >
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="accent-primary"
+              checked={useMemory}
+              onChange={(e) => setUseMemory(e.target.checked)}
+            />
+            <Sparkles className="size-3.5 text-primary" aria-hidden />
+            {useMemory ? "Personalised with your travel style" : "Not using your travel style for this chat"}
+          </label>
+          <Link href="/style" className="text-muted-foreground underline-offset-2 hover:underline">
+            See what I know
+          </Link>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
         {messages.length === 0 ? (
           <div className="mx-auto max-w-md pt-8">
@@ -183,7 +207,7 @@ export function ChatPanel({ onItinerary, onShowItinerary, sendRef }: Props) {
                 className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
               >
                 <span>That reply got cut off before it finished.</span>
-                <Button size="sm" variant="outline" onClick={() => regenerate()}>
+                <Button size="sm" variant="outline" onClick={() => regenerate({ body: { useMemory } })}>
                   <RotateCcw /> Try again
                 </Button>
               </li>

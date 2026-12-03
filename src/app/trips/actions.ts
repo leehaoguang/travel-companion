@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { hasSupabase } from "@/lib/env";
 import { Preferences } from "@/lib/group/preferences";
 import { Itinerary } from "@/lib/itinerary/schema";
+import { backfillTripEmbeddings } from "@/lib/memory/trip-search";
 import { getRate, round2, UnsupportedCurrencyError } from "@/lib/money/fx";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
@@ -26,6 +28,8 @@ export async function saveTrip(raw: unknown): Promise<SaveResult> {
   const { data, error } = await supabase.rpc("save_trip", { itinerary: parsed.data as unknown as Json });
   if (error || !data) return { ok: false, error: "Couldn't save the trip. Please try again." };
 
+  // Phase 6: make it findable by meaning ("temples", "street food") on My trips.
+  after(() => backfillTripEmbeddings(supabase, 3).catch(() => 0));
   revalidatePath("/trips");
   return { ok: true, id: data };
 }
@@ -176,6 +180,9 @@ export async function applyProposal(id: string): Promise<ActionResult> {
   if (!row || !Itinerary.safeParse(row.itinerary).success) return { ok: false, error: "That suggestion is broken." };
   const { error } = await supabase.rpc("apply_proposal", { p_id: pid.data });
   if (error) return { ok: false, error: "Only the trip owner can apply suggestions." };
+  // The plan changed: refresh its search embedding.
+  await supabase.from("trips").update({ embedding: null }).eq("id", row.trip_id);
+  after(() => backfillTripEmbeddings(supabase, 1).catch(() => 0));
   revalidatePath(`/trips/${row.trip_id}`);
   return { ok: true, data: undefined };
 }

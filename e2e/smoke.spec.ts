@@ -412,3 +412,91 @@ test("a trip you've opened still loads offline", async ({ page, context }) => {
   await expect(page.getByTestId("itinerary-panel").getByText("Kyoto with friends")).toBeVisible();
   await context.setOffline(false);
 });
+
+// ---------------------------------------------------------------------------
+// Phase 6: memory & after the trip
+// ---------------------------------------------------------------------------
+const JOURNAL = {
+  journal: {
+    title: "Golden temples and a thousand gates",
+    intro: "Three of us spent two days in Kyoto.",
+    days: [
+      {
+        day: 1,
+        date: "2027-05-17",
+        title: "Golden temples & market snacks",
+        stops: ["Kinkaku-ji", "Nishiki Market"],
+        km: 5.1,
+        highlight: "Nishiki Market",
+        entry: "We began at Kinkaku-ji, then grazed through Nishiki Market.",
+      },
+      {
+        day: 2,
+        date: "2027-05-18",
+        title: "Bamboo & shrines",
+        stops: ["Arashiyama Bamboo Grove", "Tenryu-ji", "Fushimi Inari Taisha"],
+        km: 10.7,
+        highlight: "Fushimi Inari Taisha",
+        entry: "Bamboo, a Zen garden, then the red gates.",
+      },
+    ],
+    closing: "Kyoto, we'll be back.",
+    stats: { days: 2, stops: 5, km: 15.8, photos: 0, spent: 12000, currency: "JPY" },
+    writtenAt: "2027-05-19T09:00:00.000Z",
+  },
+};
+
+test("travel journal: written from the stops you actually visited", async ({ page }, testInfo) => {
+  let sent: { itinerary?: unknown; travellers?: number; done?: Record<string, string[]> } = {};
+  await page.route("**/api/journal", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ json: JOURNAL });
+  });
+  // On the Today tab, Kinkaku-ji and Nishiki Market were ticked off on day 1 (Pontocho Alley was skipped).
+  await page.addInitScript(() =>
+    localStorage.setItem("tc:done:00000000-0000-0000-0000-000000000000:1", JSON.stringify([0, 1])),
+  );
+  await page.goto("/preview/trip");
+  const panel = page.getByTestId("itinerary-panel");
+  if (testInfo.project.name === "mobile") {
+    await expect(panel.getByRole("button", { name: "Journal" })).toBeHidden({ timeout: 30_000 });
+    await panel.getByRole("button", { name: /Kyoto with friends/ }).click();
+  }
+  await panel.getByRole("button", { name: "Journal" }).click();
+  await page.getByTestId("write-journal").click();
+  const journal = page.getByTestId("journal");
+  await expect(journal).toContainText("Golden temples and a thousand gates");
+  await expect(journal).toContainText("Highlight: Nishiki Market");
+  await expect(page.getByTestId("journal-stats")).toContainText("5 stops");
+  expect(sent.travellers).toBe(3);
+  expect(sent.done).toEqual({ "1": ["Kinkaku-ji", "Nishiki Market"] });
+});
+
+test("public trip page: plan, journal, copy button and search-engine data", async ({ page }) => {
+  await page.goto("/preview/public");
+  const trip = page.getByTestId("public-trip");
+  await expect(trip.getByRole("heading", { level: 1 })).toHaveText("Kyoto with friends");
+  await expect(trip).toContainText("copied by 3 travellers");
+  await expect(trip).toContainText("Fushimi Inari Taisha");
+  await expect(page.getByTestId("public-journal")).toContainText("Highlight: Nishiki Market");
+  await expect(page.getByTestId("copy-trip")).toBeVisible();
+  // Nothing personal: no traveller names from the demo group.
+  await expect(trip).not.toContainText("Arjun");
+  // Structured data for search engines.
+  const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "{}");
+  expect(ld["@type"]).toBe("TouristTrip");
+  expect(ld.itinerary.itemListElement).toHaveLength(6);
+});
+
+test("explore, sitemap and robots are public; travel style needs sign-in", async ({ page, request }) => {
+  await page.goto("/explore");
+  await expect(page.getByRole("heading", { name: "Explore trips" })).toBeVisible();
+  await expect(page.getByRole("searchbox").or(page.getByLabel("Search by place"))).toBeVisible();
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("Disallow: /trips");
+  expect(robots).toContain("Sitemap:");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("/explore</loc>");
+  await page.goto("/style");
+  await expect(page).toHaveURL(/\/login/);
+});

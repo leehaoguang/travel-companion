@@ -19,6 +19,9 @@ export async function UserMenu() {
       <Link href="/trips" className={buttonVariants({ variant: "ghost", size: "sm" })}>
         My trips
       </Link>
+      <Link href="/style" className={`${buttonVariants({ variant: "ghost", size: "sm" })} hidden sm:inline-flex`}>
+        My style
+      </Link>
       {user.avatarUrl ? (
         // biome-ignore lint/performance/noImgElement: tiny external avatar, no optimisation needed
         <img src={user.avatarUrl} alt="" className="size-7 rounded-full" referrerPolicy="no-referrer" />
